@@ -150,12 +150,12 @@ export function BankPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6">
       {/* Subject Hero & Switcher */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="page-intro">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="page-heading text-slate-900">
             Открытый банк заданий ФИПИ ЕГЭ-2026
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="page-description">
             Официальные прототипы с мгновенной проверкой 1-й части, критериями и сборкой вариантов
           </p>
         </div>

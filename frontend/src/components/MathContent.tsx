@@ -50,10 +50,11 @@ const FORBIDDEN_SUBTREE_TAGS = new Set([
 ]);
 
 const ALLOWED_ATTRS: Record<string, Set<string>> = {
-  img: new Set(['src', 'alt', 'title', 'width', 'height', 'loading']),
+  img: new Set(['src', 'alt', 'title', 'width', 'height', 'loading', 'class']),
   a: new Set(['href', 'title', 'target', 'rel']),
-  td: new Set(['colspan', 'rowspan']),
-  th: new Set(['colspan', 'rowspan']),
+  table: new Set(['class']),
+  td: new Set(['colspan', 'rowspan', 'class']),
+  th: new Set(['colspan', 'rowspan', 'class']),
   span: new Set(['class']),
   div: new Set(['class']),
 };
@@ -242,16 +243,100 @@ function splitMathSegments(input: string): MathSegment[] {
   return segments;
 }
 
+function escapeHtmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function parsePipeCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isMarkdownTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) {
+    return false;
+  }
+  const cells = parsePipeCells(trimmed);
+  return cells.length >= 2 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+}
+
+function convertMarkdownTables(text: string): string {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    if (
+      i + 1 < lines.length &&
+      lines[i].includes('|') &&
+      isMarkdownTableSeparator(lines[i + 1])
+    ) {
+      const headers = parsePipeCells(lines[i]);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim() !== '') {
+        rows.push(parsePipeCells(lines[i]));
+        i += 1;
+      }
+      const thead =
+        '<thead><tr>' +
+        headers
+          .map(
+            (h) =>
+              `<th class="border border-slate-200 bg-slate-50 px-3 py-1.5 text-left font-semibold text-slate-700">${h}</th>`,
+          )
+          .join('') +
+        '</tr></thead>';
+      const tbody =
+        '<tbody>' +
+        rows
+          .map(
+            (row) =>
+              '<tr>' +
+              row
+                .map((c) => `<td class="border border-slate-200 px-3 py-1.5">${c}</td>`)
+                .join('') +
+              '</tr>',
+          )
+          .join('') +
+        '</tbody>';
+      out.push(
+        `<table class="my-2 w-full border-collapse rounded-lg border border-slate-200 text-sm">${thead}${tbody}</table>`,
+      );
+      continue;
+    }
+    out.push(lines[i]);
+    i += 1;
+  }
+
+  return out.join('\n');
+}
+
+function convertSafeMarkdownToHtml(raw: string): string {
+  let text = convertMarkdownTables(raw);
+
+  // Markdown images: ![alt](url)
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, url: string) => {
+    const safeAlt = escapeHtmlAttr(alt || 'Иллюстрация к задаче');
+    const safeSrc = escapeHtmlAttr(url.trim());
+    return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" class="my-2 max-h-64 max-w-full rounded-lg border border-slate-200 bg-white object-contain p-1.5" />`;
+  });
+
+  // Markdown bold: **text**
+  text = text.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+
+  return text;
+}
+
 function renderHtmlWithKaTeX(rawContent: string): { html: string; embeddedImgSrcs: Set<string> } {
   const segments = splitMathSegments(rawContent);
   const placeholders = new Map<string, string>();
-  let combinedHtml = '';
+  let combinedRaw = '';
 
   segments.forEach((seg, index) => {
     if (seg.type === 'text') {
-      // Convert plain newlines outside HTML block tags into <br /> when plain text is provided
-      const hasHtmlTag = /<[a-z][\s\S]*>/i.test(seg.value);
-      combinedHtml += hasHtmlTag ? seg.value : seg.value.replace(/\n/g, '<br />');
+      combinedRaw += seg.value;
     } else {
       const token = `__KATEX_PLACEHOLDER_${index}__`;
       const rendered = katex.renderToString(seg.value.trim(), {
@@ -261,9 +346,15 @@ function renderHtmlWithKaTeX(rawContent: string): { html: string; embeddedImgSrc
         output: 'htmlAndMathml',
       });
       placeholders.set(token, rendered);
-      combinedHtml += token;
+      combinedRaw += token;
     }
   });
+
+  const withMarkdown = convertSafeMarkdownToHtml(combinedRaw);
+  const hasBlockHtml = /<(?:p|div|table|ul|ol|li|tr|td|th|br)\b/i.test(withMarkdown);
+  const combinedHtml = hasBlockHtml
+    ? withMarkdown.replace(/\n(?![^<]*<\/(?:table|thead|tbody|tr)>)/g, '<br />')
+    : withMarkdown.replace(/\n/g, '<br />');
 
   const { sanitized, embeddedImgSrcs } = sanitizeHtmlFragment(combinedHtml);
   let finalHtml = sanitized;

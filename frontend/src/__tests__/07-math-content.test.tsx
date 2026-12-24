@@ -61,4 +61,44 @@ describe('AC-07.1: <MathContent /> offline KaTeX rendering and HTML sanitization
     expect(srcs.filter((s) => s === '/static/fipi_images/existing.png')).toHaveLength(1);
     expect(srcs).toContain('/static/fipi_images/extra_diagram.png');
   });
+
+  it('renders Markdown images ![alt](url), bold **text**, and pipe tables without duplicating attached images', () => {
+    const content = [
+      '**ГРАФИКИ**',
+      'А)',
+      '![](/static/fipi_images/physics/11044D_2.png)',
+      'Б)',
+      '![График Б](/static/fipi_images/physics/11044D_3.png)',
+      '',
+      '| Сила тока | Мощность тока |',
+      '| --- | --- |',
+      '| $I_1$ | $P_1$ |',
+    ].join('\n');
+
+    const { container } = render(
+      <MathContent
+        content={content}
+        images={[
+          '/static/fipi_images/physics/11044D_1.png',
+          '/static/fipi_images/physics/11044D_2.png',
+          '/static/fipi_images/physics/11044D_3.png',
+        ]}
+      />,
+    );
+
+    expect(container.textContent).not.toContain('![](');
+    expect(container.textContent).not.toContain('**ГРАФИКИ**');
+    expect(container.querySelector('strong')?.textContent).toBe('ГРАФИКИ');
+
+    const imgs = screen.getAllByRole('img');
+    const srcs = imgs.map((el) => el.getAttribute('src'));
+    expect(srcs.filter((s) => s === '/static/fipi_images/physics/11044D_2.png')).toHaveLength(1);
+    expect(srcs.filter((s) => s === '/static/fipi_images/physics/11044D_3.png')).toHaveLength(1);
+    expect(srcs.filter((s) => s === '/static/fipi_images/physics/11044D_1.png')).toHaveLength(1);
+
+    const table = container.querySelector('table');
+    expect(table).not.toBeNull();
+    expect(table?.querySelectorAll('th')).toHaveLength(2);
+    expect(table?.querySelectorAll('td')).toHaveLength(2);
+  });
 });

@@ -20,7 +20,7 @@ export function LoginPage() {
     setError(null);
     try {
       const loggedUser = await login(loginValue.trim(), password);
-      navigate(loggedUser.role === 'admin' ? '/admin' : '/bank');
+      navigate(loggedUser.role === 'admin' ? '/admin' : '/profile');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Неверный логин или пароль');
     } finally {
@@ -29,8 +29,13 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12">
-      <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
+    <div className="auth-page">
+      <aside className="auth-intro">
+        <span className="auth-intro-label">Личный прогресс</span>
+        <h2>Возвращайтесь к подготовке с того же места.</h2>
+        <p>Вход сохраняет решённые задачи, созданные варианты и точность по каждому номеру КИМ.</p>
+      </aside>
+      <div className="auth-form-panel">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-white">
             <LogIn className="h-5 w-5" />
@@ -127,8 +132,13 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12">
-      <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
+    <div className="auth-page">
+      <aside className="auth-intro">
+        <span className="auth-intro-label">Ваша траектория</span>
+        <h2>Превратите отдельные ответы в систему подготовки.</h2>
+        <p>После регистрации статистика подскажет слабые номера и поможет собрать следующую тренировку.</p>
+      </aside>
+      <div className="auth-form-panel">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white">
             <UserPlus className="h-5 w-5" />

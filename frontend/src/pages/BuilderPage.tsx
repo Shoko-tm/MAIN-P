@@ -119,6 +119,16 @@ export function BuilderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, subjectSpec.kim_structure.length]);
 
+  const activePreset = useMemo<'full' | 'part1' | 'part2' | 'clear' | null>(() => {
+    const slots = subjectSpec.kim_structure;
+    if (slots.length === 0) return null;
+    if (slots.every((s) => (countsByKim[s.kim_number] ?? 0) === 1)) return 'full';
+    if (slots.every((s) => (countsByKim[s.kim_number] ?? 0) === (s.part === 1 ? 1 : 0))) return 'part1';
+    if (slots.every((s) => (countsByKim[s.kim_number] ?? 0) === (s.part === 2 ? 1 : 0))) return 'part2';
+    if (slots.every((s) => (countsByKim[s.kim_number] ?? 0) === 0)) return 'clear';
+    return null;
+  }, [countsByKim, subjectSpec.kim_structure]);
+
   const applyPreset = (preset: 'full' | 'part1' | 'part2' | 'clear') => {
     const next: Record<number, number> = {};
     for (const slot of subjectSpec.kim_structure) {
@@ -271,10 +281,10 @@ export function BuilderPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6">
       {/* Header & Subject Selector */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="page-intro">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Конструктор варианта</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="page-heading text-slate-900">Конструктор варианта</h1>
+          <p className="page-description">
             Соберите полный экзаменационный КИМ ЕГЭ-2026 или тематическую подборку с QR-ссылкой для класса
           </p>
         </div>
@@ -311,29 +321,49 @@ export function BuilderPage() {
             <div className="mb-4 flex flex-wrap gap-2">
               <button
                 type="button"
+                aria-pressed={activePreset === 'full'}
                 onClick={() => applyPreset('full')}
-                className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.98] ${
+                  activePreset === 'full'
+                    ? `${theme.chipActive} ring-2 ring-offset-1 ${subject === 'physics' ? 'ring-emerald-200' : 'ring-blue-200'}`
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
               >
                 Полный вариант ЕГЭ-2026
               </button>
               <button
                 type="button"
+                aria-pressed={activePreset === 'part1'}
                 onClick={() => applyPreset('part1')}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.98] ${
+                  activePreset === 'part1'
+                    ? `${theme.chipActive} ring-2 ring-offset-1 ${subject === 'physics' ? 'ring-emerald-200' : 'ring-blue-200'}`
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
               >
                 Только 1-я часть
               </button>
               <button
                 type="button"
+                aria-pressed={activePreset === 'part2'}
                 onClick={() => applyPreset('part2')}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-all active:scale-[0.98] ${
+                  activePreset === 'part2'
+                    ? `${theme.chipActive} ring-2 ring-offset-1 ${subject === 'physics' ? 'ring-emerald-200' : 'ring-blue-200'}`
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
               >
                 Только 2-я часть
               </button>
               <button
                 type="button"
+                aria-pressed={activePreset === 'clear'}
                 onClick={() => applyPreset('clear')}
-                className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-100"
+                className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                  activePreset === 'clear'
+                    ? 'border-slate-800 bg-slate-800 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'
+                }`}
               >
                 Обнулить
               </button>

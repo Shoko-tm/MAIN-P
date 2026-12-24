@@ -70,7 +70,6 @@ export function getSubjectTheme(slug: SubjectSlug) {
       accentBorder: 'border-emerald-600',
       chipActive: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
       badge: 'bg-emerald-100 text-emerald-800',
-      gradient: 'from-emerald-600 to-indigo-700',
     };
   }
   return {
@@ -81,6 +80,5 @@ export function getSubjectTheme(slug: SubjectSlug) {
     accentBorder: 'border-blue-600',
     chipActive: 'bg-blue-600 text-white border-blue-600 shadow-sm',
     badge: 'bg-blue-100 text-blue-800',
-    gradient: 'from-blue-600 to-indigo-700',
   };
 }

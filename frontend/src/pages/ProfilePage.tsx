@@ -94,10 +94,10 @@ export function ProfilePage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6">
       {/* Header & Subject Tabs */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="page-intro">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Личный кабинет — {user.username}</h1>
-          <p className="text-xs text-slate-500">{user.email}</p>
+          <h1 className="page-heading text-slate-900">Личный кабинет — {user.username}</h1>
+          <p className="page-description">{user.email}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">

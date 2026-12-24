@@ -233,10 +233,10 @@ export function AdminPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6">
       {/* Header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="page-intro">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Панель модерации заданий ФИПИ</h1>
-          <p className="text-xs text-slate-500">
+          <h1 className="page-heading text-slate-900">Панель модерации заданий ФИПИ</h1>
+          <p className="page-description">
             Проверка черновиков после парсера и LLM-разметки, редактирование LaTeX и публикация в банк ({total})
           </p>
         </div>

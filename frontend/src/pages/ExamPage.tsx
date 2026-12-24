@@ -283,21 +283,24 @@ export function ExamPage() {
     return (
       <div className="mx-auto max-w-5xl px-4 pb-20 pt-6 sm:px-6">
         <section className="mb-6 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className={`bg-gradient-to-r ${theme.gradient} px-6 py-6 text-white`}>
+          <div
+            className="subject-banner px-6 py-6 text-white"
+            style={{ backgroundColor: result.subject_slug === 'physics' ? 'var(--subject-physics)' : 'var(--subject-math)' }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-white/80">
+                <div className="text-xs font-semibold uppercase tracking-wider text-white">
                   Протокол проверки варианта #{result.variant_share_code}
                 </div>
                 <h1 className="mt-1 text-2xl font-extrabold">{result.variant_title}</h1>
-                <div className="mt-1 text-sm text-white/90">
+                <div className="mt-1 text-sm text-white">
                   Участник: <strong>{result.participant_name}</strong>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="rounded-2xl bg-white/15 px-5 py-3 text-center backdrop-blur">
-                  <div className="text-xs text-white/80">Первичный балл</div>
+                  <div className="text-xs text-white">Первичный балл</div>
                   <div className="text-2xl font-extrabold">
                     {result.primary_score} / {result.max_primary_score}
                   </div>
@@ -691,13 +694,16 @@ export function ExamPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 pb-20 pt-8 sm:px-6">
       <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className={`bg-gradient-to-r ${theme.gradient} px-6 py-7 text-white`}>
-          <div className="text-xs font-bold uppercase tracking-wider text-white/80">
+        <div
+          className="subject-banner px-6 py-7 text-white"
+          style={{ backgroundColor: variant.subject_slug === 'physics' ? 'var(--subject-physics)' : 'var(--subject-math)' }}
+        >
+          <div className="text-xs font-bold uppercase tracking-wider text-white">
             {variant.subject_title} • Код варианта #{variant.share_code}
           </div>
           <h1 className="mt-1 text-2xl font-extrabold">{variant.title}</h1>
           {variant.author_username && (
-            <div className="mt-1 text-xs text-white/80">Автор: {variant.author_username}</div>
+            <div className="mt-1 text-xs text-white">Автор: {variant.author_username}</div>
           )}
         </div>
 

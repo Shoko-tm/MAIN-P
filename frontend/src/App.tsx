@@ -8,6 +8,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { BankPage } from './pages/BankPage';
 import { BuilderPage } from './pages/BuilderPage';
 import { ExamPage } from './pages/ExamPage';
+import { HomePage } from './pages/HomePage';
 import { ProfilePage } from './pages/ProfilePage';
 
 export function AppShell() {
@@ -15,11 +16,11 @@ export function AppShell() {
     <AuthProvider>
       <SubjectsProvider>
         <VariantCartProvider>
-          <div className="min-h-screen bg-slate-50 text-slate-900">
+          <div className="app-shell min-h-screen bg-slate-50 text-slate-900">
             <Navbar />
             <main>
               <Routes>
-                <Route path="/" element={<BankPage />} />
+                <Route path="/" element={<HomePage />} />
                 <Route path="/bank" element={<BankPage />} />
                 <Route path="/builder" element={<BuilderPage />} />
                 <Route path="/v/:code" element={<ExamPage />} />

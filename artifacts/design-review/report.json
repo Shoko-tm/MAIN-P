@@ -1,0 +1,42 @@
+{
+  "console_errors": [],
+  "page_errors": [],
+  "http_errors": [],
+  "failed_requests": [
+    "http://127.0.0.1:5173/favicon.svg: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/favicon.svg: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/favicon.svg: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/variants/CXZ3TY: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/variants/CXZ3TY: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/subjects/math_prof/topics: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/tasks?subject=math_prof&page=1&page_size=20: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/subjects/math_prof/topics: net::ERR_ABORTED",
+    "http://127.0.0.1:5173/api/v1/tasks?subject=math_prof&page=1&page_size=20: net::ERR_ABORTED"
+  ],
+  "overflow": [],
+  "narrow_variant_inputs": [],
+  "interactions": [
+    "hero bank CTA",
+    "hero builder CTA",
+    "physics subject shortcut",
+    "invalid variant code validation",
+    "normalized variant code navigation",
+    "mobile menu open and route selection"
+  ],
+  "screenshots": [
+    "artifacts\\design-review\\home-1440.png",
+    "artifacts\\design-review\\home-mobile-menu-375.png",
+    "artifacts\\design-review\\home-375.png",
+    "artifacts\\design-review\\bank-1440.png",
+    "artifacts\\design-review\\builder-1440.png",
+    "artifacts\\design-review\\login-1440.png",
+    "artifacts\\design-review\\admin-1440.png",
+    "artifacts\\design-review\\exam-1440.png",
+    "artifacts\\design-review\\home-768.png",
+    "artifacts\\design-review\\register-768.png",
+    "artifacts\\design-review\\home-1024.png",
+    "artifacts\\design-review\\bank-1024.png",
+    "artifacts\\design-review\\profile-375.png"
+  ],
+  "share_code": "CXZ3TY"
+}

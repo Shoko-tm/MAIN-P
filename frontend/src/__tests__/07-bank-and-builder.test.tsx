@@ -226,7 +226,7 @@ describe('Module 07: FIPI Task Bank (/bank) and Variant Builder (/builder)', () 
 
   it('AC-07.2: switches subjects, applies KIM/difficulty/search filters, shows total count, and resets filters', async () => {
     const user = userEvent.setup();
-    renderWithRouter(['/']);
+    renderWithRouter(['/bank']);
 
     expect(await screen.findByText(/Найдено задач:\s*3/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '№19' })).toBeInTheDocument();
@@ -315,7 +315,22 @@ describe('Module 07: FIPI Task Bank (/bank) and Variant Builder (/builder)', () 
     expect(await screen.findByText(/Конструктор варианта/i)).toBeInTheDocument();
 
     // Select 1-click Full KIM preset and generate tasks
-    await user.click(screen.getByRole('button', { name: /Полный вариант ЕГЭ-2026/i }));
+    const fullPresetBtn = screen.getByRole('button', { name: /Полный вариант ЕГЭ-2026/i });
+    const part1PresetBtn = screen.getByRole('button', { name: /Только 1-я часть/i });
+    const part2PresetBtn = screen.getByRole('button', { name: /Только 2-я часть/i });
+
+    await user.click(part1PresetBtn);
+    expect(part1PresetBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(fullPresetBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(part2PresetBtn);
+    expect(part2PresetBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(part1PresetBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(fullPresetBtn);
+    expect(fullPresetBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(part2PresetBtn).toHaveAttribute('aria-pressed', 'false');
+
     await user.click(screen.getByRole('button', { name: /Подобрать задачи/i }));
 
     expect(await screen.findByText('FIPI-FULL-1')).toBeInTheDocument();
