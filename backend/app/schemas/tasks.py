@@ -45,7 +45,7 @@ class TaskListResponse(BaseModel):
 
 
 class TaskCheckRequest(BaseModel):
-    answer: str = ""
+    answer: str = Field(default="", max_length=120)
 
 
 class TaskCheckResponse(BaseModel):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import random
 import secrets
 from collections import defaultdict
@@ -363,10 +364,12 @@ def start_attempt(
         raw_guest = (req.guest_name or "").strip()
         guest_name = raw_guest if raw_guest else "Гость"
 
+    attempt_token = secrets.token_urlsafe(24)
     attempt = Attempt(
         variant_id=variant.id,
         user_id=current_user.id if current_user is not None else None,
         guest_name=guest_name,
+        access_token=attempt_token,
         status="in_progress",
         primary_score=0,
         max_primary_score=max_primary,
@@ -378,6 +381,7 @@ def start_attempt(
 
     return StartAttemptResponse(
         attempt_id=attempt.id,
+        attempt_token=attempt_token,
         variant_share_code=variant.share_code,
         status="in_progress",
         started_at=attempt.started_at,
@@ -447,10 +451,45 @@ def _record_user_solves_from_attempt(db: Session, attempt: Attempt) -> None:
         )
 
 
+def _verify_attempt_token(attempt: Attempt, provided_token: str | None) -> bool:
+    if not attempt.access_token or not provided_token:
+        return False
+    return hmac.compare_digest(attempt.access_token, provided_token)
+
+
+def _require_attempt_token(attempt: Attempt, provided_token: str | None) -> None:
+    if not _verify_attempt_token(attempt, provided_token):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Недействительный токен попытки",
+        )
+
+
+def _require_attempt_read_access(
+    attempt: Attempt,
+    provided_token: str | None,
+    current_user: User | None,
+) -> None:
+    if _verify_attempt_token(attempt, provided_token):
+        return
+    if current_user is not None:
+        if current_user.role == "admin":
+            return
+        if attempt.user_id is not None and current_user.id == attempt.user_id:
+            return
+        if attempt.variant.author_id is not None and current_user.id == attempt.variant.author_id:
+            return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Недействительный токен попытки",
+    )
+
+
 def submit_attempt_part1(
     db: Session,
     attempt_id: int,
     req: SubmitPart1Request,
+    attempt_token: str | None = None,
 ) -> SubmitPart1Response:
     attempt = db.scalar(select(Attempt).where(Attempt.id == attempt_id))
     if attempt is None:
@@ -458,6 +497,7 @@ def submit_attempt_part1(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Попытка не найдена",
         )
+    _require_attempt_token(attempt, attempt_token)
     if attempt.status == "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -562,6 +602,7 @@ def finalize_attempt(
     db: Session,
     attempt_id: int,
     req: FinalizeAttemptRequest,
+    attempt_token: str | None = None,
 ) -> AttemptResult:
     attempt = db.scalar(select(Attempt).where(Attempt.id == attempt_id))
     if attempt is None:
@@ -569,6 +610,7 @@ def finalize_attempt(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Попытка не найдена",
         )
+    _require_attempt_token(attempt, attempt_token)
     if attempt.status == "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -631,13 +673,19 @@ def finalize_attempt(
     return _build_attempt_result(attempt)
 
 
-def get_completed_attempt_result(db: Session, attempt_id: int) -> AttemptResult:
+def get_completed_attempt_result(
+    db: Session,
+    attempt_id: int,
+    attempt_token: str | None = None,
+    current_user: User | None = None,
+) -> AttemptResult:
     attempt = db.scalar(select(Attempt).where(Attempt.id == attempt_id))
     if attempt is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Попытка не найдена",
         )
+    _require_attempt_read_access(attempt, attempt_token, current_user)
     if attempt.status != "completed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

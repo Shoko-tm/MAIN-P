@@ -180,6 +180,7 @@ export interface VariantDetail {
 
 export interface AttemptStartResponse {
   attempt_id: number;
+  attempt_token: string;
   variant_share_code: string;
   status: AttemptStatus;
   started_at: string;

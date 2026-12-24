@@ -184,7 +184,13 @@ function renderWithRouter(initialEntries: string[]) {
 }
 
 describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin (/admin)', () => {
-  const fetchCalls: Array<{ url: string; method: string; body?: unknown; authHeader?: string | null }> = [];
+  const fetchCalls: Array<{
+    url: string;
+    method: string;
+    body?: unknown;
+    authHeader?: string | null;
+    attemptTokenHeader?: string | null;
+  }> = [];
   let currentUser: { id: number; email: string; username: string; role: 'student' | 'admin' } | null = null;
   let adminTasksState: TaskBankItem[] = [];
 
@@ -198,9 +204,10 @@ describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin
       const method = (init?.method ?? 'GET').toUpperCase();
       const headers = new Headers(init?.headers);
       const authHeader = headers.get('Authorization');
+      const attemptTokenHeader = headers.get('X-Attempt-Token');
       const parsedBody =
         typeof init?.body === 'string' && init.body.length > 0 ? JSON.parse(init.body) : undefined;
-      fetchCalls.push({ url, method, body: parsedBody, authHeader });
+      fetchCalls.push({ url, method, body: parsedBody, authHeader, attemptTokenHeader });
 
       if (url.endsWith('/api/v1/subjects')) {
         return new Response(JSON.stringify(MOCK_SUBJECTS), { status: 200 });
@@ -232,6 +239,7 @@ describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin
         return new Response(
           JSON.stringify({
             attempt_id: 88,
+            attempt_token: 'tok-test-123',
             variant_share_code: 'ABC123',
             status: 'in_progress',
             started_at: new Date().toISOString(),
@@ -239,6 +247,9 @@ describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin
           }),
           { status: 201 },
         );
+      }
+      if (url.endsWith('/api/v1/attempts/88') && method === 'GET') {
+        return new Response(JSON.stringify(FINAL_RESULT), { status: 200 });
       }
       if (url.endsWith('/api/v1/attempts/88/submit-part1') && method === 'POST') {
         return new Response(
@@ -317,6 +328,10 @@ describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin
     const savedDraft = JSON.parse(localStorage.getItem('ege_attempt_draft_88') ?? '{}');
     expect(savedDraft['201']).toBe('5');
 
+    // Verify attempt_token is persisted in StoredActiveAttempt in localStorage
+    const savedActive = JSON.parse(localStorage.getItem('ege_active_attempt_ABC123') ?? '{}');
+    expect(savedActive.attempt_token ?? savedActive.attempt?.attempt_token).toBe('tok-test-123');
+
     // Submit Part 1
     await user.click(screen.getByRole('button', { name: /Завершить и проверить/i }));
 
@@ -328,6 +343,28 @@ describe('Module 08: Exam Runner (/v/:code), Auth, Profile (/profile), and Admin
     // Step 3: Completed Protocol with 100-point badge (86) and primary score (3 / 3)
     expect(await screen.findByText(/86/)).toBeInTheDocument();
     expect(screen.getByText(/Тестовый балл ЕГЭ/i)).toBeInTheDocument();
+
+    // Spec 10: Verify X-Attempt-Token header was sent on BOTH submit-part1 and finalize
+    const submitPart1Call = fetchCalls.find(
+      (c) => c.url.endsWith('/api/v1/attempts/88/submit-part1') && c.method === 'POST',
+    );
+    expect(submitPart1Call?.attemptTokenHeader).toBe('tok-test-123');
+
+    const finalizeCall = fetchCalls.find(
+      (c) => c.url.endsWith('/api/v1/attempts/88/finalize') && c.method === 'POST',
+    );
+    expect(finalizeCall?.attemptTokenHeader).toBe('tok-test-123');
+  });
+
+  it('Spec 10: sends stored X-Attempt-Token when fetching completed attempt via GET /api/v1/attempts/{id}', async () => {
+    localStorage.setItem('ege_attempt_token_88', 'tok-test-123');
+    renderWithRouter(['/v/ABC123?attempt=88']);
+
+    expect(await screen.findByText(/Тестовый балл ЕГЭ/i)).toBeInTheDocument();
+    const getAttemptCall = fetchCalls.find(
+      (c) => c.url.endsWith('/api/v1/attempts/88') && c.method === 'GET',
+    );
+    expect(getAttemptCall?.attemptTokenHeader).toBe('tok-test-123');
   });
 
   it('AC-08.4 & AC-08.5: logs in student, displays per-KIM mastery bars on /profile, and launches weak-KIM training', async () => {

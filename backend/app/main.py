@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 
 from app import models as _models  # noqa: F401
 from app.api.admin import router as admin_router
@@ -16,7 +16,13 @@ from app.api.auth import router as auth_router
 from app.api.subjects import router as subjects_router
 from app.api.tasks import router as tasks_router
 from app.api.variants import router as variants_router
-from app.core.config import settings
+from app.core.config import Settings, settings, validate_production_settings
+from app.core.middleware import (
+    RateLimitMiddleware,
+    RequestSizeLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.core.seed import seed_database
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
@@ -26,20 +32,34 @@ _STATIC_DIR = _BACKEND_DIR / "static"
 _FRONTEND_DIST_DIR = _BACKEND_DIR.parent / "frontend" / "dist"
 
 
-def _ensure_sqlite_schema_upgrades() -> None:
+def _ensure_sqlite_schema_upgrades(target_engine: Engine | None = None) -> None:
     """Apply safe additive column migrations for existing SQLite databases."""
-    if not str(engine.url).startswith("sqlite"):
+    active_engine = target_engine if target_engine is not None else engine
+    if not str(active_engine.url).startswith("sqlite"):
         return
-    with engine.begin() as conn:
-        cols = {
+    with active_engine.begin() as conn:
+        task_cols = {
             str(row[1])
             for row in conn.execute(text("PRAGMA table_info(tasks)")).fetchall()
         }
-        if cols and "answer_unit" not in cols:
+        if task_cols and "answer_unit" not in task_cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN answer_unit VARCHAR(32)"))
 
+        attempt_cols = {
+            str(row[1])
+            for row in conn.execute(text("PRAGMA table_info(attempts)")).fetchall()
+        }
+        if attempt_cols and "access_token" not in attempt_cols:
+            conn.execute(text("ALTER TABLE attempts ADD COLUMN access_token VARCHAR(64)"))
 
-def create_app(run_seed_on_startup: bool = True) -> FastAPI:
+
+def create_app(
+    run_seed_on_startup: bool = True,
+    app_settings: Settings | None = None,
+) -> FastAPI:
+    active_settings = app_settings if app_settings is not None else settings
+    validate_production_settings(active_settings)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         if run_seed_on_startup:
@@ -53,14 +73,34 @@ def create_app(run_seed_on_startup: bool = True) -> FastAPI:
         title="ЕГЭ-2026 Банк ФИПИ API",
         version="1.0.0",
         lifespan=lifespan,
+        docs_url="/docs" if active_settings.enable_docs else None,
+        redoc_url="/redoc" if active_settings.enable_docs else None,
+        openapi_url="/openapi.json" if active_settings.enable_docs else None,
     )
+    fastapi_app.state.settings = active_settings
 
+    # Middleware execution order (outermost added last):
+    # SecurityHeaders -> RequestSizeLimit -> RateLimit -> CORS -> Router
+    limiter = SlidingWindowRateLimiter()
     fastapi_app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
+        allow_origins=active_settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+    fastapi_app.add_middleware(
+        RateLimitMiddleware,
+        limiter=limiter,
+        app_settings=active_settings,
+    )
+    fastapi_app.add_middleware(
+        RequestSizeLimitMiddleware,
+        max_body_bytes=active_settings.max_request_body_bytes,
+    )
+    fastapi_app.add_middleware(
+        SecurityHeadersMiddleware,
+        app_settings=active_settings,
     )
 
     api_v1 = APIRouter(prefix="/api/v1")
@@ -89,6 +129,12 @@ def create_app(run_seed_on_startup: bool = True) -> FastAPI:
             from fastapi import HTTPException
 
             if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not Found")
+            if not active_settings.enable_docs and full_path.rstrip("/") in (
+                "docs",
+                "redoc",
+                "openapi.json",
+            ):
                 raise HTTPException(status_code=404, detail="Not Found")
             candidate = (_FRONTEND_DIST_DIR / full_path).resolve()
             if (

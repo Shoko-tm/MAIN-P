@@ -205,8 +205,10 @@ def test_answer_unit_persists_and_exposes_across_admin_bank_variant_and_attempt(
 
     attempt = client.post(f"/api/v1/variants/{share_code}/attempts", json={"guest_name": "Иван"})
     attempt_id = attempt.json()["attempt_id"]
+    attempt_headers = {"X-Attempt-Token": attempt.json()["attempt_token"]}
     submit = client.post(
         f"/api/v1/attempts/{attempt_id}/submit-part1",
+        headers=attempt_headers,
         json={"answers": {str(task_id): "1,8"}},
     )
     assert submit.status_code == 200

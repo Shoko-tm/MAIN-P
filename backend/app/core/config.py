@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 _ROOT_DIR = _BACKEND_DIR.parent
+
+DEFAULT_DEV_JWT_SECRET = "ege-fipi-dev-secret-key-change-in-production-2026"
+MIN_PROD_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -15,8 +19,14 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    app_env: Literal["development", "production"] = "development"
+    trust_cloudflare_headers: bool = False
+    enable_docs: bool = True
+    rate_limit_enabled: bool = True
+    max_request_body_bytes: int = 262_144
+
     database_url: str = "sqlite:///./data/app.db"
-    jwt_secret_key: str = "ege-fipi-dev-secret-key-change-in-production-2026"
+    jwt_secret_key: str = DEFAULT_DEV_JWT_SECRET
     jwt_expire_minutes: int = 10080
 
     admin_init_email: str = "admin@example.com"
@@ -34,6 +44,28 @@ class Settings(BaseSettings):
         if not self.admin_init_password or self.admin_init_password == "replace-with-admin-password":
             return "admin123"
         return self.admin_init_password
+
+
+def validate_production_settings(cfg: Settings) -> None:
+    """Fail fast on insecure default/placeholder secrets when APP_ENV=production."""
+    if cfg.app_env != "production":
+        return
+
+    secret = cfg.jwt_secret_key.strip()
+    if (
+        len(secret) < MIN_PROD_JWT_SECRET_LENGTH
+        or secret == DEFAULT_DEV_JWT_SECRET
+        or secret.startswith("replace-with-")
+    ):
+        raise RuntimeError(
+            "Production JWT_SECRET_KEY must be a strong non-default secret "
+            f"of at least {MIN_PROD_JWT_SECRET_LENGTH} characters."
+        )
+
+    if cfg.effective_admin_password == "admin123":
+        raise RuntimeError(
+            "Production ADMIN_INIT_PASSWORD must not be the default 'admin123' password."
+        )
 
 
 settings = Settings()

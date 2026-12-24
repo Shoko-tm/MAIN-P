@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import COOKIE_NAME, get_current_user
-from app.core.config import settings
+from app.core.config import Settings, settings
+from app.core.rate_limit import is_trusted_https
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models import User
@@ -14,13 +15,22 @@ from app.schemas.auth import AuthTokenResponse, LoginRequest, RegisterRequest, U
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _set_auth_cookie(response: Response, token: str) -> None:
+def _set_auth_cookie(request: Request, response: Response, token: str) -> None:
+    active_settings: Settings = getattr(request.app.state, "settings", settings)
+    peer_host = request.client.host if request.client is not None else None
+    secure_cookie = active_settings.app_env == "production" or is_trusted_https(
+        request.url.scheme,
+        peer_host,
+        request.headers,
+        trust_cloudflare_headers=active_settings.trust_cloudflare_headers,
+    )
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
         httponly=True,
+        secure=secure_cookie,
         samesite="lax",
-        max_age=settings.jwt_expire_minutes * 60,
+        max_age=active_settings.jwt_expire_minutes * 60,
         path="/",
     )
 
@@ -28,6 +38,7 @@ def _set_auth_cookie(response: Response, token: str) -> None:
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
@@ -57,7 +68,7 @@ def register(
     db.refresh(user)
 
     token = create_access_token(subject=user.id, role=user.role)
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(request, response, token)
     return AuthTokenResponse(
         access_token=token,
         token_type="bearer",
@@ -73,6 +84,7 @@ def register(
 @router.post("/login", response_model=AuthTokenResponse)
 def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ) -> AuthTokenResponse:
@@ -92,7 +104,7 @@ def login(
         )
 
     token = create_access_token(subject=user.id, role=user.role)
-    _set_auth_cookie(response, token)
+    _set_auth_cookie(request, response, token)
     return AuthTokenResponse(
         access_token=token,
         token_type="bearer",

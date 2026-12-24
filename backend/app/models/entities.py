@@ -247,6 +247,7 @@ class Attempt(Base):
         index=True,
     )
     guest_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    access_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="in_progress")
     primary_score: Mapped[int] = mapped_column(
         Integer,

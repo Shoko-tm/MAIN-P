@@ -115,9 +115,11 @@ def test_ac03_part1_only_immediate_completion(client: TestClient) -> None:
     )
     assert att.status_code == 201
     attempt_id = att.json()["attempt_id"]
+    attempt_headers = {"X-Attempt-Token": att.json()["attempt_token"]}
 
     sub = client.post(
         f"/api/v1/attempts/{attempt_id}/submit-part1",
+        headers=attempt_headers,
         json={"answers": answers_by_id},
     )
     assert sub.status_code == 200
@@ -162,14 +164,16 @@ def test_ac04_full_kim_two_stage_guest_attempt_and_leaderboard(client: TestClien
     assert start.status_code == 201
     assert start.json()["started_at"].endswith(("Z", "+00:00"))
     attempt_id = start.json()["attempt_id"]
+    attempt_headers = {"X-Attempt-Token": start.json()["attempt_token"]}
 
     # Mid-attempt protocol fetch must NOT leak answers
-    premature = client.get(f"/api/v1/attempts/{attempt_id}")
+    premature = client.get(f"/api/v1/attempts/{attempt_id}", headers=attempt_headers)
     assert premature.status_code in (400, 403)
 
     # Stage 1: Submit Part 1 (all 12 correct = 12 primary pts)
     stage1 = client.post(
         f"/api/v1/attempts/{attempt_id}/submit-part1",
+        headers=attempt_headers,
         json={"answers": part1_answers},
     )
     assert stage1.status_code == 200
@@ -185,6 +189,7 @@ def test_ac04_full_kim_two_stage_guest_attempt_and_leaderboard(client: TestClien
     kim13_task = next(t for t in part2_tasks_src if t["kim_number"] == 13)
     fin = client.post(
         f"/api/v1/attempts/{attempt_id}/finalize",
+        headers=attempt_headers,
         json={"self_scores": {str(kim13_task["id"]): 2}},
     )
     assert fin.status_code == 200
@@ -198,8 +203,8 @@ def test_ac04_full_kim_two_stage_guest_attempt_and_leaderboard(client: TestClien
     assert result["test_score_100"] == 74
     assert len(result["items"]) == 19
 
-    # GET /api/v1/attempts/{id} now succeeds
-    fetched = client.get(f"/api/v1/attempts/{attempt_id}")
+    # GET /api/v1/attempts/{id} now succeeds with valid X-Attempt-Token
+    fetched = client.get(f"/api/v1/attempts/{attempt_id}", headers=attempt_headers)
     assert fetched.status_code == 200
     assert fetched.json()["started_at"].endswith(("Z", "+00:00"))
     assert fetched.json()["finished_at"].endswith(("Z", "+00:00"))

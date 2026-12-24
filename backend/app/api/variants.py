@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, status
+from fastapi import APIRouter, Body, Depends, Header, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_optional_user
@@ -94,23 +94,32 @@ def start_attempt_endpoint(
 def submit_part1_endpoint(
     attempt_id: int,
     payload: SubmitPart1Request,
+    x_attempt_token: str | None = Header(default=None, alias="X-Attempt-Token"),
     db: Session = Depends(get_db),
 ) -> SubmitPart1Response:
-    return submit_attempt_part1(db, attempt_id, payload)
+    return submit_attempt_part1(db, attempt_id, payload, attempt_token=x_attempt_token)
 
 
 @router.post("/attempts/{attempt_id}/finalize", response_model=AttemptResult)
 def finalize_attempt_endpoint(
     attempt_id: int,
     payload: FinalizeAttemptRequest,
+    x_attempt_token: str | None = Header(default=None, alias="X-Attempt-Token"),
     db: Session = Depends(get_db),
 ) -> AttemptResult:
-    return finalize_attempt(db, attempt_id, payload)
+    return finalize_attempt(db, attempt_id, payload, attempt_token=x_attempt_token)
 
 
 @router.get("/attempts/{attempt_id}", response_model=AttemptResult)
 def get_attempt_endpoint(
     attempt_id: int,
+    x_attempt_token: str | None = Header(default=None, alias="X-Attempt-Token"),
+    current_user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ) -> AttemptResult:
-    return get_completed_attempt_result(db, attempt_id)
+    return get_completed_attempt_result(
+        db,
+        attempt_id,
+        attempt_token=x_attempt_token,
+        current_user=current_user,
+    )

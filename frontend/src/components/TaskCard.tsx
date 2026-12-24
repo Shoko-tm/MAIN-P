@@ -55,44 +55,47 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
   return (
     <article className="task-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
       {/* Header metadata */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
+      <div className="mb-4 flex flex-col gap-2 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <span className={`inline-flex shrink-0 items-center rounded-lg px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
             Задание №{task.kim_number}
           </span>
-          <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+          <span className="inline-flex shrink-0 items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
             Часть {task.part} • {pluralizePoints(task.max_primary_score)}
           </span>
           <span
-            className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-medium ${DIFFICULTY_BADGE_CLASSES[task.difficulty]}`}
+            className={`inline-flex shrink-0 items-center rounded-lg border px-2.5 py-0.5 text-xs font-medium ${DIFFICULTY_BADGE_CLASSES[task.difficulty]}`}
           >
             {DIFFICULTY_LABELS[task.difficulty]}
           </span>
           {task.topic && (
-            <span className="inline-flex items-center rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
+            <span
+              className="inline-flex max-w-full items-center truncate rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-600 sm:max-w-md"
+              title={`Контролируемый элемент содержания (кодификатор ФИПИ): ${task.topic.kes_code} — ${task.topic.title}`}
+            >
               КЭС {task.topic.kes_code} — {task.topic.title}
             </span>
           )}
           {effectiveSolveStatus === 'solved' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" /> Решено
             </span>
           )}
           {effectiveSolveStatus === 'wrong' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
               <XCircle className="h-3.5 w-3.5" /> Была ошибка
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           <span className="font-mono text-xs text-slate-400" title="Официальный идентификатор ФИПИ">
             {task.fipi_id}
           </span>
           <button
             type="button"
             onClick={() => toggleTask(task)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
               inCart
                 ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                 : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700'
@@ -101,12 +104,12 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
             {inCart ? (
               <>
                 <Check className="h-3.5 w-3.5" />
-                <span>✓ В варианте</span>
+                <span>В варианте</span>
               </>
             ) : (
               <>
                 <Plus className="h-3.5 w-3.5" />
-                <span>+ В вариант</span>
+                <span>В вариант</span>
               </>
             )}
           </button>

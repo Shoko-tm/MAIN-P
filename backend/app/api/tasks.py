@@ -24,7 +24,7 @@ def list_tasks(
     topic_id: int | None = None,
     difficulty: str | None = None,
     solve_status: str | None = None,
-    q: str | None = None,
+    q: str | None = Query(default=None, max_length=120),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     current_user: User | None = Depends(get_optional_user),

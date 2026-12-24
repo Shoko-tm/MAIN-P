@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import UtcDatetime
 from app.schemas.tasks import GradingCriterionItem, TaskBankItem
@@ -13,7 +13,23 @@ class GeneratePreviewRequest(BaseModel):
     full_kim: bool | None = None
     counts_by_kim: dict[str, int] | None = None
     prefer_unsolved: bool = True
-    exclude_task_ids: list[int] = Field(default_factory=list)
+    exclude_task_ids: list[int] = Field(default_factory=list, max_length=100)
+
+    @field_validator("counts_by_kim")
+    @classmethod
+    def validate_counts_by_kim(cls, value: dict[str, int] | None) -> dict[str, int] | None:
+        if value is None:
+            return None
+        if len(value) > 30:
+            raise ValueError("counts_by_kim не может содержать более 30 ключей")
+        total = 0
+        for key, count in value.items():
+            if count < 0 or count > 10:
+                raise ValueError(f"Количество для задания '{key}' должно быть от 0 до 10")
+            total += count
+        if total > 60:
+            raise ValueError("Суммарное количество заданий не может превышать 60")
+        return value
 
 
 class GeneratePreviewResponse(BaseModel):
@@ -31,7 +47,7 @@ class SwapTaskRequest(BaseModel):
 class VariantCreateRequest(BaseModel):
     subject_slug: str
     title: str = Field(min_length=1, max_length=255)
-    task_ids: list[int] = Field(min_length=1)
+    task_ids: list[int] = Field(min_length=1, max_length=60)
     is_full_kim: bool = False
     time_limit_min: int | None = 235
 
@@ -90,11 +106,12 @@ class VariantSheetResponse(BaseModel):
 
 
 class StartAttemptRequest(BaseModel):
-    guest_name: str | None = None
+    guest_name: str | None = Field(default=None, max_length=80)
 
 
 class StartAttemptResponse(BaseModel):
     attempt_id: int
+    attempt_token: str
     variant_share_code: str
     status: Literal["in_progress"] = "in_progress"
     started_at: UtcDatetime
@@ -103,6 +120,16 @@ class StartAttemptResponse(BaseModel):
 
 class SubmitPart1Request(BaseModel):
     answers: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("answers")
+    @classmethod
+    def validate_answers(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > 60:
+            raise ValueError("Слишком много ответов (максимум 60)")
+        for key, ans in value.items():
+            if len(ans) > 120:
+                raise ValueError(f"Ответ для задания '{key}' превышает 120 символов")
+        return value
 
 
 class Part2SelfCheckTaskOut(BaseModel):
@@ -159,3 +186,10 @@ class SubmitPart1Response(BaseModel):
 
 class FinalizeAttemptRequest(BaseModel):
     self_scores: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("self_scores")
+    @classmethod
+    def validate_self_scores(cls, value: dict[str, int]) -> dict[str, int]:
+        if len(value) > 60:
+            raise ValueError("Слишком много записей самопроверки (максимум 60)")
+        return value

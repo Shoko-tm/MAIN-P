@@ -192,19 +192,24 @@ export const api = {
       body: JSON.stringify(guestName && guestName.trim() ? { guest_name: guestName.trim() } : {}),
     }),
 
-  submitPart1: (attemptId: number, answers: Record<string, string>) =>
+  submitPart1: (attemptId: number, answers: Record<string, string>, attemptToken?: string) =>
     requestJson<SubmitPart1Response>(`/api/v1/attempts/${attemptId}/submit-part1`, {
       method: 'POST',
+      headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
       body: JSON.stringify({ answers }),
     }),
 
-  finalizeAttempt: (attemptId: number, selfScores: Record<string, number>) =>
+  finalizeAttempt: (attemptId: number, selfScores: Record<string, number>, attemptToken?: string) =>
     requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}/finalize`, {
       method: 'POST',
+      headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
       body: JSON.stringify({ self_scores: selfScores }),
     }),
 
-  getAttempt: (attemptId: number) => requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}`),
+  getAttempt: (attemptId: number, attemptToken?: string) =>
+    requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}`, {
+      headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
+    }),
 
   getMyStats: (subject: SubjectSlug) =>
     requestJson<StudentStatsResponse>(`/api/v1/stats/me${buildQuery({ subject })}`),

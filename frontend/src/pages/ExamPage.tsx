@@ -26,6 +26,7 @@ import { getSubjectTheme, pluralizePoints, pluralizeTasks } from '../utils/egeLa
 
 interface StoredActiveAttempt {
   attempt: AttemptStartResponse;
+  attempt_token?: string;
   stage: 'in_progress' | 'awaiting_self_check';
   part2Tasks: Part2SelfCheckTask[];
 }
@@ -93,7 +94,9 @@ export function ExamPage() {
 
         const attemptParam = searchParams.get('attempt');
         if (attemptParam && Number(attemptParam) > 0) {
-          const loadedResult = await api.getAttempt(Number(attemptParam));
+          const attemptId = Number(attemptParam);
+          const storedAttemptToken = localStorage.getItem(`ege_attempt_token_${attemptId}`) ?? undefined;
+          const loadedResult = await api.getAttempt(attemptId, storedAttemptToken);
           if (!mounted) return;
           setResult(loadedResult);
           setStage('completed');
@@ -105,7 +108,12 @@ export function ExamPage() {
         if (rawActive) {
           const parsed = JSON.parse(rawActive) as StoredActiveAttempt;
           if (parsed?.attempt?.attempt_id) {
-            setActiveAttempt(parsed.attempt);
+            const restoredToken =
+              parsed.attempt.attempt_token ||
+              parsed.attempt_token ||
+              localStorage.getItem(`ege_attempt_token_${parsed.attempt.attempt_id}`) ||
+              '';
+            setActiveAttempt({ ...parsed.attempt, attempt_token: restoredToken });
             setStage(parsed.stage);
             setPart2Tasks(parsed.part2Tasks ?? []);
             const rawDraft = localStorage.getItem(`ege_attempt_draft_${parsed.attempt.attempt_id}`);
@@ -148,10 +156,14 @@ export function ExamPage() {
         activeAttemptKey,
         JSON.stringify({
           attempt: started,
+          attempt_token: started.attempt_token,
           stage: 'in_progress',
           part2Tasks: [],
         } satisfies StoredActiveAttempt),
       );
+      if (started.attempt_token) {
+        localStorage.setItem(`ege_attempt_token_${started.attempt_id}`, started.attempt_token);
+      }
       localStorage.setItem(`ege_attempt_draft_${started.attempt_id}`, JSON.stringify({}));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось начать попытку');
@@ -179,7 +191,11 @@ export function ExamPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.submitPart1(activeAttempt.attempt_id, answers);
+      const res = await api.submitPart1(
+        activeAttempt.attempt_id,
+        answers,
+        activeAttempt.attempt_token || undefined,
+      );
       if (res.status === 'completed' && res.result) {
         setResult(res.result);
         setStage('completed');
@@ -196,6 +212,7 @@ export function ExamPage() {
           activeAttemptKey,
           JSON.stringify({
             attempt: activeAttempt,
+            attempt_token: activeAttempt.attempt_token,
             stage: 'awaiting_self_check',
             part2Tasks: res.part2_tasks,
           } satisfies StoredActiveAttempt),
@@ -238,7 +255,11 @@ export function ExamPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const finalResult = await api.finalizeAttempt(activeAttempt.attempt_id, selfScores);
+      const finalResult = await api.finalizeAttempt(
+        activeAttempt.attempt_id,
+        selfScores,
+        activeAttempt.attempt_token || undefined,
+      );
       setResult(finalResult);
       setStage('completed');
       localStorage.removeItem(activeAttemptKey);
