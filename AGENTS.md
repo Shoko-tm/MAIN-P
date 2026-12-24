@@ -38,9 +38,9 @@ Every module, feature, or bugfix MUST execute in these exact 5 phases:
 2. **RED (Write Failing Tests First):**
    - Translate every Acceptance Criterion from the spec into automated tests (`backend/tests/` with `pytest` + isolated in-memory/temp SQLite; `frontend/src/__tests__/` with `Vitest` + Testing Library).
    - Run the test suite and verify that the new tests **FAIL** for the expected reason (missing implementation, not syntax errors).
-3. **GREEN (Minimal Implementation):**
-   - Write the minimum clean production code required to satisfy the spec and make all tests pass.
-   - Do not add speculative abstractions, unrequested endpoints, or extra dependencies.
+3. **GREEN (Minimal Core Logic — Full Craft for UI):**
+   - For backend, grading, security, database, and data pipelines: write the minimum clean code required to satisfy the spec and make all tests pass (no speculative endpoints, abstractions, or extra dependencies).
+   - For frontend UI, layout, and UX polish: specs define **functional contracts**, NOT a ceiling on visual quality. Apply independent design expertise (see Section 6) so screens look intentional and finished — never flat, gray, or barebones.
 4. **REFACTOR:**
    - Clean up duplication, improve naming, and modularize while keeping all tests green.
 5. **VERIFY:**
@@ -54,6 +54,7 @@ Every module, feature, or bugfix MUST execute in these exact 5 phases:
 - Creating/updating module specs in `specs/` according to the approved implementation plan.
 - Writing and running unit, integration, and component tests, linters, and typecheckers.
 - Implementing modular backend/frontend code after `SPEC` and `RED` phases are satisfied.
+- Improving visual hierarchy, responsive layout, empty/loading states, micro-interactions, and low-risk client-side UX features ("фишки") that elevate the product without changing DB schemas, public APIs, or adding dependencies.
 
 ### Ask Human First (Approval Gate)
 - Modifying existing database table columns or breaking public REST API contracts outside the active spec.
@@ -79,3 +80,15 @@ Every module, feature, or bugfix MUST execute in these exact 5 phases:
   - Preserve official `fipi_id` and local image paths so the platform works 100% offline during demonstration.
   - Render math expressions exclusively through a sanitized `KaTeX` component supporting inline (`$...$`) and block (`$$...$$`) delimiters plus HTML/images from FIPI.
 - **Commits:** Atomic Conventional Commits (`spec(grading): ...`, `test(grading): ...`, `feat(grading): ...`, `fix(bank): ...`).
+
+---
+
+## 6. Design Craft, External References & Product Initiative
+
+Specs guarantee correctness, **not taste**. When building or upgrading UI and user-facing features, treat the spec as a functional floor and bring real product/design judgment:
+
+- **Research Before Designing:** Before major UI work, inspect real-world benchmarks and references (e.g., `profimatika.ru/bank_fipi`, Brilliant, Linear, Readwise, Khan Academy, modern editorial/workbook interfaces) — borrow proven interaction patterns, hierarchy, density, and feedback loops, NOT generic purple-blue AI boilerplate.
+- **No Gray "Spec-Minimum" Screens:** Every view must feel cohesive, warm/deliberate, and alive — clear typographic contrast (`PT Serif` display + `Golos Text` UI), tactile active/pressed/hover states, purposeful empty states with clear CTAs, readable spacing, and crisp visual feedback after every user action.
+- **One Unified Design System Everywhere:** Never polish only `/` or `/login` while leaving `/bank`, `/builder`, `/v/:code`, `/progress`, `/profile`, or `/admin` on default unstyled Tailwind blues/grays. Reuse semantic CSS tokens (`--surface-*`, `--text-*`, `--accent-*`, `--subject-*`) and shared components consistently across every route.
+- **Proactive UX "Фишки" (Value-Add Judgment):** When you spot a genuinely useful pattern from external study platforms (e.g., keyboard shortcuts, smart empty-state presets, inline progress cues, mistake-work loops, clear active filter chips, sticky summary rails, helpful tooltips for domain terms like `КЭС`), propose it briefly or implement it cleanly when it stays within existing API/dependency boundaries.
+- **Visual Verification Is Mandatory:** Automated tests (`Vitest`) do not prove a page looks good. After meaningful UI edits, inspect real rendered screenshots across desktop (`1440px`, `1024px`) and mobile (`375px`) for layout breaks, orphaned filter chips, wrapped buttons, dead whitespace, and palette inconsistency — and fix what looks off before finishing.
