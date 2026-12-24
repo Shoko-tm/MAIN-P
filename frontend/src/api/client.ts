@@ -1,0 +1,252 @@
+import type {
+  AdminTaskPayload,
+  AttemptResult,
+  AttemptStartResponse,
+  AuthResponse,
+  CreateVariantRequest,
+  CreateVariantResponse,
+  GeneratePreviewRequest,
+  GeneratePreviewResponse,
+  PaginatedTasksResponse,
+  StudentStatsResponse,
+  SubjectSlug,
+  SubjectSpec,
+  SubmitPart1Response,
+  SwapTaskRequest,
+  TaskBankItem,
+  TaskCheckResponse,
+  TaskModerationStatus,
+  TopicNode,
+  User,
+  VariantDetail,
+} from '../types/api';
+
+export const ACCESS_TOKEN_KEY = 'ege_access_token';
+
+export class ApiError extends Error {
+  public readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function getStoredToken(): string | null {
+  try {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      localStorage.setItem(ACCESS_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const token = getStoredToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(path, {
+    ...init,
+    headers,
+  });
+
+  if (!response.ok) {
+    let detail = `Ошибка запроса (${response.status})`;
+    try {
+      const errJson = (await response.json()) as { detail?: unknown };
+      if (typeof errJson.detail === 'string') {
+        detail = errJson.detail;
+      } else if (Array.isArray(errJson.detail)) {
+        detail = errJson.detail
+          .map((item) =>
+            typeof item === 'object' && item !== null && 'msg' in item
+              ? String((item as { msg: unknown }).msg)
+              : String(item),
+          )
+          .join('; ');
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(detail, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+function buildQuery(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).length > 0) {
+      search.set(key, String(value));
+    }
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export interface TasksQueryParams {
+  subject: SubjectSlug;
+  kim_numbers?: number[];
+  topic_id?: number | null;
+  difficulty?: string[];
+  solve_status?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export const api = {
+  getSubjects: () => requestJson<SubjectSpec[]>('/api/v1/subjects'),
+
+  getTopics: (slug: SubjectSlug) => requestJson<TopicNode[]>(`/api/v1/subjects/${slug}/topics`),
+
+  register: (payload: { email: string; username: string; password: string }) =>
+    requestJson<AuthResponse>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { login: string; password: string }) =>
+    requestJson<AuthResponse>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () =>
+    requestJson<{ ok: boolean }>('/api/v1/auth/logout', {
+      method: 'POST',
+    }),
+
+  getMe: () => requestJson<User>('/api/v1/auth/me'),
+
+  getTasks: (params: TasksQueryParams) => {
+    const query = buildQuery({
+      subject: params.subject,
+      kim_numbers: params.kim_numbers && params.kim_numbers.length > 0 ? params.kim_numbers.join(',') : undefined,
+      topic_id: params.topic_id ?? undefined,
+      difficulty: params.difficulty && params.difficulty.length > 0 ? params.difficulty.join(',') : undefined,
+      solve_status: params.solve_status && params.solve_status !== 'all' ? params.solve_status : undefined,
+      q: params.q?.trim() || undefined,
+      page: params.page ?? 1,
+      page_size: params.page_size ?? 20,
+    });
+    return requestJson<PaginatedTasksResponse>(`/api/v1/tasks${query}`);
+  },
+
+  checkTask: (taskId: number, answer: string) =>
+    requestJson<TaskCheckResponse>(`/api/v1/tasks/${taskId}/check`, {
+      method: 'POST',
+      body: JSON.stringify({ answer }),
+    }),
+
+  generatePreview: (payload: GeneratePreviewRequest) =>
+    requestJson<GeneratePreviewResponse>('/api/v1/variants/generate-preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  swapTask: (payload: SwapTaskRequest) =>
+    requestJson<TaskBankItem>('/api/v1/variants/swap-task', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createVariant: (payload: CreateVariantRequest) =>
+    requestJson<CreateVariantResponse>('/api/v1/variants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getVariant: (shareCode: string) =>
+    requestJson<VariantDetail>(`/api/v1/variants/${encodeURIComponent(shareCode)}`),
+
+  startAttempt: (shareCode: string, guestName?: string) =>
+    requestJson<AttemptStartResponse>(`/api/v1/variants/${encodeURIComponent(shareCode)}/attempts`, {
+      method: 'POST',
+      body: JSON.stringify(guestName && guestName.trim() ? { guest_name: guestName.trim() } : {}),
+    }),
+
+  submitPart1: (attemptId: number, answers: Record<string, string>) =>
+    requestJson<SubmitPart1Response>(`/api/v1/attempts/${attemptId}/submit-part1`, {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    }),
+
+  finalizeAttempt: (attemptId: number, selfScores: Record<string, number>) =>
+    requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}/finalize`, {
+      method: 'POST',
+      body: JSON.stringify({ self_scores: selfScores }),
+    }),
+
+  getAttempt: (attemptId: number) => requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}`),
+
+  getMyStats: (subject: SubjectSlug) =>
+    requestJson<StudentStatsResponse>(`/api/v1/stats/me${buildQuery({ subject })}`),
+
+  getAdminTasks: (params: {
+    subject?: SubjectSlug | '';
+    status?: TaskModerationStatus | '';
+    kim_number?: number | '';
+    q?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const query = buildQuery({
+      subject: params.subject || undefined,
+      status: params.status || undefined,
+      kim_number: params.kim_number || undefined,
+      q: params.q?.trim() || undefined,
+      page: params.page ?? 1,
+      page_size: params.page_size ?? 20,
+    });
+    return requestJson<PaginatedTasksResponse | TaskBankItem[]>(`/api/v1/admin/tasks${query}`);
+  },
+
+  createAdminTask: (payload: AdminTaskPayload) =>
+    requestJson<TaskBankItem>('/api/v1/admin/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdminTask: (taskId: number, payload: Partial<AdminTaskPayload>) =>
+    requestJson<TaskBankItem>(`/api/v1/admin/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  verifyAdminTask: (taskId: number) =>
+    requestJson<TaskBankItem>(`/api/v1/admin/tasks/${taskId}/verify`, {
+      method: 'POST',
+    }),
+
+  deleteAdminTask: (taskId: number) =>
+    requestJson<{ ok?: boolean } | void>(`/api/v1/admin/tasks/${taskId}`, {
+      method: 'DELETE',
+    }),
+};

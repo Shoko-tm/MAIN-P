@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+}
+
+.math-content .katex-display {
+  @apply my-3 overflow-x-auto overflow-y-hidden py-1;
+}
+
+.math-content table {
+  @apply my-3 w-full border-collapse text-sm;
+}
+
+.math-content th,
+.math-content td {
+  @apply border border-slate-300 px-3 py-1.5 text-left;
+}
+
+.math-content img {
+  @apply my-2 max-h-72 max-w-full rounded-lg border border-slate-200 bg-white object-contain p-1;
+}
