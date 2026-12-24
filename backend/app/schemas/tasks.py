@@ -135,6 +135,39 @@ class MyVariantSummaryItem(BaseModel):
     created_at: UtcDatetime
 
 
+class ExamSummaryOut(BaseModel):
+    completed_attempts: int
+    unfinished_attempts: int
+    full_kim_completed: int
+    avg_test_score: float | None
+    best_test_score: int | None
+    last_test_score: int | None
+    test_score_delta: int | None
+    avg_primary_pct: float | None
+    avg_duration_min: float | None
+
+
+class ScoreHistoryPointOut(BaseModel):
+    attempt_id: int
+    variant_share_code: str
+    variant_title: str
+    is_full_kim: bool
+    primary_score: int
+    max_primary_score: int
+    test_score_100: int | None
+    finished_at: UtcDatetime | None
+    duration_min: float | None
+
+
+class TopicMasteryItemOut(BaseModel):
+    topic_id: int
+    kes_code: str
+    title: str
+    attempted: int
+    correct: int
+    accuracy_pct: float
+
+
 class UserStatsResponse(BaseModel):
     subject_slug: str
     total_solved: int
@@ -143,3 +176,6 @@ class UserStatsResponse(BaseModel):
     by_kim: list[KimMasteryItem]
     recent_attempts: list[RecentAttemptItem]
     my_variants: list[MyVariantSummaryItem]
+    exam_summary: ExamSummaryOut
+    score_history: list[ScoreHistoryPointOut] = Field(default_factory=list)
+    by_topic: list[TopicMasteryItemOut] = Field(default_factory=list)

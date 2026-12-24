@@ -10,6 +10,7 @@ import { BuilderPage } from './pages/BuilderPage';
 import { ExamPage } from './pages/ExamPage';
 import { HomePage } from './pages/HomePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ProgressPage } from './pages/ProgressPage';
 
 export function AppShell() {
   return (
@@ -27,6 +28,7 @@ export function AppShell() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/progress" element={<ProgressPage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="*" element={<Navigate to="/bank" replace />} />
               </Routes>

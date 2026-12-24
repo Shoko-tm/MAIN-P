@@ -8,6 +8,21 @@ from app.schemas.common import UtcDatetime
 from app.schemas.tasks import GradingCriterionItem, TaskBankItem
 
 
+def _validate_answers_map(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > 60:
+        raise ValueError("Слишком много ответов (максимум 60)")
+    for key, ans in value.items():
+        if len(ans) > 120:
+            raise ValueError(f"Ответ для задания '{key}' превышает 120 символов")
+    return value
+
+
+def _validate_self_scores_map(value: dict[str, int]) -> dict[str, int]:
+    if len(value) > 60:
+        raise ValueError("Слишком много записей самопроверки (максимум 60)")
+    return value
+
+
 class GeneratePreviewRequest(BaseModel):
     subject_slug: str
     full_kim: bool | None = None
@@ -89,6 +104,22 @@ class VariantSubmissionSummary(BaseModel):
     finished_at: UtcDatetime | None
 
 
+class VariantHardestTaskOut(BaseModel):
+    task_id: int
+    order_index: int
+    kim_number: int
+    part: int
+    max_score_rate_pct: float
+    avg_score_pct: float
+
+
+class VariantClassAnalyticsOut(BaseModel):
+    completed_count: int
+    avg_primary_pct: float
+    avg_test_score: float | None
+    hardest_tasks: list[VariantHardestTaskOut] = Field(default_factory=list)
+
+
 class VariantSheetResponse(BaseModel):
     id: int
     share_code: str
@@ -103,6 +134,7 @@ class VariantSheetResponse(BaseModel):
     created_at: UtcDatetime
     tasks: list[VariantExamTaskOut]
     submissions: list[VariantSubmissionSummary]
+    class_analytics: VariantClassAnalyticsOut | None = None
 
 
 class StartAttemptRequest(BaseModel):
@@ -124,12 +156,7 @@ class SubmitPart1Request(BaseModel):
     @field_validator("answers")
     @classmethod
     def validate_answers(cls, value: dict[str, str]) -> dict[str, str]:
-        if len(value) > 60:
-            raise ValueError("Слишком много ответов (максимум 60)")
-        for key, ans in value.items():
-            if len(ans) > 120:
-                raise ValueError(f"Ответ для задания '{key}' превышает 120 символов")
-        return value
+        return _validate_answers_map(value)
 
 
 class Part2SelfCheckTaskOut(BaseModel):
@@ -190,6 +217,60 @@ class FinalizeAttemptRequest(BaseModel):
     @field_validator("self_scores")
     @classmethod
     def validate_self_scores(cls, value: dict[str, int]) -> dict[str, int]:
-        if len(value) > 60:
-            raise ValueError("Слишком много записей самопроверки (максимум 60)")
-        return value
+        return _validate_self_scores_map(value)
+
+
+class SaveAttemptDraftRequest(BaseModel):
+    answers: dict[str, str] = Field(default_factory=dict)
+    self_scores: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("answers")
+    @classmethod
+    def validate_answers(cls, value: dict[str, str]) -> dict[str, str]:
+        return _validate_answers_map(value)
+
+    @field_validator("self_scores")
+    @classmethod
+    def validate_self_scores(cls, value: dict[str, int]) -> dict[str, int]:
+        return _validate_self_scores_map(value)
+
+
+class SaveAttemptDraftResponse(BaseModel):
+    attempt_id: int
+    status: str
+    saved_at: UtcDatetime
+
+
+class AttemptSessionResponse(BaseModel):
+    attempt_id: int
+    variant_share_code: str
+    status: str
+    started_at: UtcDatetime
+    time_limit_min: int | None
+    attempt_token: str | None
+    answers: dict[str, str]
+    part2_tasks: list[Part2SelfCheckTaskOut]
+    self_scores: dict[str, int]
+    result: AttemptResult | None
+
+
+class AttemptHistoryItem(BaseModel):
+    attempt_id: int
+    variant_share_code: str
+    variant_title: str
+    subject_slug: str
+    is_full_kim: bool
+    status: str
+    primary_score: int
+    max_primary_score: int
+    test_score_100: int | None
+    started_at: UtcDatetime
+    finished_at: UtcDatetime | None
+    duration_min: float | None
+
+
+class AttemptHistoryResponse(BaseModel):
+    items: list[AttemptHistoryItem]
+    total: int
+    page: int
+    page_size: int

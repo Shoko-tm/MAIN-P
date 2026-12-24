@@ -13,14 +13,17 @@ from app.core.ege_specs import SUBJECT_SPECS
 from app.models import Attempt, Subject, Task, TaskSolve, Topic, User, Variant, VariantTask
 from app.schemas.tasks import (
     AdminTaskItem,
+    ExamSummaryOut,
     GradingCriterionItem,
     KimMasteryItem,
     MyVariantSummaryItem,
     RecentAttemptItem,
+    ScoreHistoryPointOut,
     TaskBankItem,
     TaskCheckResponse,
     TaskListResponse,
     TopicBriefOut,
+    TopicMasteryItemOut,
     UserStatsResponse,
 )
 from app.services.grading import grade_part1_answer
@@ -347,6 +350,21 @@ def check_single_task(
     )
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def compute_duration_minutes(started_at: datetime, finished_at: datetime | None) -> float | None:
+    if finished_at is None:
+        return None
+    seconds = (_as_utc(finished_at) - _as_utc(started_at)).total_seconds()
+    if seconds < 0:
+        return None
+    return round(seconds / 60.0, 1)
+
+
 def compute_user_stats(
     db: Session,
     *,
@@ -396,24 +414,42 @@ def compute_user_stats(
             )
         )
 
-    attempt_rows = db.execute(
-        select(Attempt, Variant, Subject.slug)
-        .join(Variant, Attempt.variant_id == Variant.id)
-        .join(Subject, Variant.subject_id == Subject.id)
-        .where(
-            Attempt.user_id == user.id,
-            Variant.subject_id == subject.id,
-        )
-        .order_by(Attempt.started_at.desc())
-        .limit(15)
-    ).all()
+    # Completed exam attempts drive all-time mock-exam analytics and recent history.
+    completed_pairs = list(
+        db.execute(
+            select(Attempt, Variant)
+            .join(Variant, Attempt.variant_id == Variant.id)
+            .where(
+                Attempt.user_id == user.id,
+                Variant.subject_id == subject.id,
+                Attempt.status == "completed",
+            )
+        ).all()
+    )
+    chrono_completed = sorted(
+        completed_pairs,
+        key=lambda pair: (
+            _as_utc(pair[0].finished_at or pair[0].started_at),
+            _as_utc(pair[0].started_at),
+            pair[0].id,
+        ),
+    )
+    recent_completed = sorted(
+        chrono_completed,
+        key=lambda pair: (
+            _as_utc(pair[0].finished_at or pair[0].started_at),
+            _as_utc(pair[0].started_at),
+            pair[0].id,
+        ),
+        reverse=True,
+    )
 
     recent_attempts = [
         RecentAttemptItem(
             attempt_id=att.id,
             variant_share_code=var.share_code,
             variant_title=var.title,
-            subject_slug=slug,
+            subject_slug=subject.slug,
             status=att.status,
             primary_score=att.primary_score,
             max_primary_score=att.max_primary_score,
@@ -421,47 +457,153 @@ def compute_user_stats(
             started_at=att.started_at,
             finished_at=att.finished_at,
         )
-        for att, var, slug in attempt_rows
+        for att, var in recent_completed[:10]
     ]
 
-    my_vars = db.scalars(
-        select(Variant)
-        .where(
-            Variant.author_id == user.id,
-            Variant.subject_id == subject.id,
-        )
-        .order_by(Variant.created_at.desc())
-    ).all()
-
-    my_variants_out: list[MyVariantSummaryItem] = []
-    for mv in my_vars:
-        t_cnt = int(
-            db.scalar(
-                select(func.count()).where(VariantTask.variant_id == mv.id)
+    unfinished_attempts = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Attempt)
+            .join(Variant, Attempt.variant_id == Variant.id)
+            .where(
+                Attempt.user_id == user.id,
+                Variant.subject_id == subject.id,
+                Attempt.status.in_(("in_progress", "awaiting_self_check")),
             )
-            or 0
         )
-        s_cnt = int(
-            db.scalar(
-                select(func.count()).where(
-                    Attempt.variant_id == mv.id,
+        or 0
+    )
+
+    test_scores = [
+        int(att.test_score_100)
+        for att, _ in chrono_completed
+        if att.test_score_100 is not None
+    ]
+    primary_pcts = [
+        (att.primary_score / att.max_primary_score) * 100.0
+        for att, _ in chrono_completed
+        if att.max_primary_score > 0
+    ]
+    durations = [
+        dur
+        for dur in (
+            compute_duration_minutes(att.started_at, att.finished_at)
+            for att, _ in chrono_completed
+        )
+        if dur is not None
+    ]
+    full_kim_completed = sum(1 for _, var in completed_pairs if var.is_full_kim)
+
+    exam_summary = ExamSummaryOut(
+        completed_attempts=len(chrono_completed),
+        unfinished_attempts=unfinished_attempts,
+        full_kim_completed=full_kim_completed,
+        avg_test_score=round(sum(test_scores) / len(test_scores), 1) if test_scores else None,
+        best_test_score=max(test_scores) if test_scores else None,
+        last_test_score=test_scores[-1] if test_scores else None,
+        test_score_delta=(test_scores[-1] - test_scores[0]) if len(test_scores) >= 2 else None,
+        avg_primary_pct=(
+            round(sum(primary_pcts) / len(primary_pcts), 1) if primary_pcts else None
+        ),
+        avg_duration_min=(
+            round(sum(durations) / len(durations), 1) if durations else None
+        ),
+    )
+
+    score_history = [
+        ScoreHistoryPointOut(
+            attempt_id=att.id,
+            variant_share_code=var.share_code,
+            variant_title=var.title,
+            is_full_kim=var.is_full_kim,
+            primary_score=att.primary_score,
+            max_primary_score=att.max_primary_score,
+            test_score_100=att.test_score_100,
+            finished_at=att.finished_at,
+            duration_min=compute_duration_minutes(att.started_at, att.finished_at),
+        )
+        for att, var in chrono_completed[-30:]
+    ]
+
+    topic_rows = db.execute(
+        select(Topic.id, Topic.kes_code, Topic.title, TaskSolve.is_correct)
+        .select_from(TaskSolve)
+        .join(Task, TaskSolve.task_id == Task.id)
+        .join(Topic, Task.topic_id == Topic.id)
+        .where(
+            TaskSolve.user_id == user.id,
+            Task.subject_id == subject.id,
+            Task.topic_id.is_not(None),
+        )
+    ).all()
+    topic_acc: dict[int, tuple[str, str, int, int]] = {}
+    for topic_id, kes_code, title, is_correct in topic_rows:
+        tid = int(topic_id)
+        kes, ttl, att_c, corr_c = topic_acc.get(tid, (str(kes_code), str(title), 0, 0))
+        topic_acc[tid] = (kes, ttl, att_c + 1, corr_c + (1 if is_correct else 0))
+
+    by_topic = [
+        TopicMasteryItemOut(
+            topic_id=tid,
+            kes_code=kes,
+            title=ttl,
+            attempted=att_c,
+            correct=corr_c,
+            accuracy_pct=round((corr_c / att_c) * 100.0, 1) if att_c > 0 else 0.0,
+        )
+        for tid, (kes, ttl, att_c, corr_c) in topic_acc.items()
+    ]
+    by_topic.sort(
+        key=lambda item: (item.accuracy_pct, -item.attempted, item.kes_code, item.topic_id)
+    )
+
+    my_vars = list(
+        db.scalars(
+            select(Variant)
+            .where(
+                Variant.author_id == user.id,
+                Variant.subject_id == subject.id,
+            )
+            .order_by(Variant.created_at.desc())
+        ).all()
+    )
+    my_var_ids = [mv.id for mv in my_vars]
+    task_counts: dict[int, int] = {}
+    submission_counts: dict[int, int] = {}
+    if my_var_ids:
+        task_counts = {
+            int(vid): int(cnt)
+            for vid, cnt in db.execute(
+                select(VariantTask.variant_id, func.count())
+                .where(VariantTask.variant_id.in_(my_var_ids))
+                .group_by(VariantTask.variant_id)
+            ).all()
+        }
+        submission_counts = {
+            int(vid): int(cnt)
+            for vid, cnt in db.execute(
+                select(Attempt.variant_id, func.count())
+                .where(
+                    Attempt.variant_id.in_(my_var_ids),
                     Attempt.status == "completed",
                 )
-            )
-            or 0
+                .group_by(Attempt.variant_id)
+            ).all()
+        }
+
+    my_variants_out = [
+        MyVariantSummaryItem(
+            id=mv.id,
+            share_code=mv.share_code,
+            subject_slug=subject.slug,
+            title=mv.title,
+            is_full_kim=mv.is_full_kim,
+            task_count=task_counts.get(mv.id, 0),
+            submissions_count=submission_counts.get(mv.id, 0),
+            created_at=mv.created_at,
         )
-        my_variants_out.append(
-            MyVariantSummaryItem(
-                id=mv.id,
-                share_code=mv.share_code,
-                subject_slug=subject.slug,
-                title=mv.title,
-                is_full_kim=mv.is_full_kim,
-                task_count=t_cnt,
-                submissions_count=s_cnt,
-                created_at=mv.created_at,
-            )
-        )
+        for mv in my_vars
+    ]
 
     return UserStatsResponse(
         subject_slug=subject.slug,
@@ -471,4 +613,7 @@ def compute_user_stats(
         by_kim=by_kim,
         recent_attempts=recent_attempts,
         my_variants=my_variants_out,
+        exam_summary=exam_summary,
+        score_history=score_history,
+        by_topic=by_topic,
     )

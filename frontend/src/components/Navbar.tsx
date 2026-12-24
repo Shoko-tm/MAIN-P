@@ -7,6 +7,7 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  TrendingUp,
   User as UserIcon,
   X,
 } from 'lucide-react';
@@ -53,6 +54,10 @@ export function Navbar() {
         <span>Конструктор</span>
         {cartCount > 0 && <span className="nav-cart-count">{cartCount}</span>}
       </NavLink>
+      <NavLink to="/progress" className={navLinkClass}>
+        <TrendingUp aria-hidden="true" />
+        <span>Прогресс</span>
+      </NavLink>
       {user && (
         <NavLink to="/profile" className={navLinkClass}>
           <UserIcon aria-hidden="true" />
@@ -76,6 +81,9 @@ export function Navbar() {
       <NavLink to="/builder" onClick={() => setMenuOpen(false)} className={mobileNavLinkClass}>
         <Layers3 aria-hidden="true" /> Конструктор
         {cartCount > 0 && <span className="nav-cart-count">{cartCount}</span>}
+      </NavLink>
+      <NavLink to="/progress" onClick={() => setMenuOpen(false)} className={mobileNavLinkClass}>
+        <TrendingUp aria-hidden="true" /> Прогресс
       </NavLink>
       {user && (
         <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={mobileNavLinkClass}>

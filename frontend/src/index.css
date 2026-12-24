@@ -1012,28 +1012,6 @@
 }
 
 @media (min-width: 1024px) {
-  .site-header-inner {
-    padding-right: 2rem;
-    padding-left: 2rem;
-  }
-
-  .desktop-nav {
-    display: flex;
-    align-items: center;
-    gap: 0.15rem;
-    margin-left: auto;
-  }
-
-  .desktop-account {
-    display: flex;
-    margin-left: 0;
-  }
-
-  .mobile-menu-button,
-  .mobile-menu {
-    display: none !important;
-  }
-
   .home-page {
     padding-right: 2rem;
     padding-left: 2rem;
@@ -1062,6 +1040,30 @@
   .home-method {
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
     gap: 4rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .site-header-inner {
+    padding-right: 2rem;
+    padding-left: 2rem;
+  }
+
+  .desktop-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-left: auto;
+  }
+
+  .desktop-account {
+    display: flex;
+    margin-left: 0;
+  }
+
+  .mobile-menu-button,
+  .mobile-menu {
+    display: none !important;
   }
 }
 

@@ -1,6 +1,10 @@
 import type {
   AdminTaskPayload,
+  AttemptDraftPayload,
+  AttemptDraftSaveResponse,
+  AttemptHistoryResponse,
   AttemptResult,
+  AttemptSessionResponse,
   AttemptStartResponse,
   AuthResponse,
   CreateVariantRequest,
@@ -210,6 +214,33 @@ export const api = {
     requestJson<AttemptResult>(`/api/v1/attempts/${attemptId}`, {
       headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
     }),
+
+  saveAttemptDraft: (attemptId: number, payload: AttemptDraftPayload, attemptToken?: string) =>
+    requestJson<AttemptDraftSaveResponse>(`/api/v1/attempts/${attemptId}/draft`, {
+      method: 'POST',
+      headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
+      body: JSON.stringify(payload),
+    }),
+
+  getAttemptSession: (attemptId: number, attemptToken?: string) =>
+    requestJson<AttemptSessionResponse>(`/api/v1/attempts/${attemptId}/session`, {
+      headers: attemptToken ? { 'X-Attempt-Token': attemptToken } : undefined,
+    }),
+
+  getAttemptHistory: (params: {
+    subject?: SubjectSlug;
+    status?: 'all' | 'completed' | 'unfinished';
+    page?: number;
+    page_size?: number;
+  }) => {
+    const query = buildQuery({
+      subject: params.subject,
+      status: params.status ?? 'all',
+      page: params.page ?? 1,
+      page_size: params.page_size ?? 10,
+    });
+    return requestJson<AttemptHistoryResponse>(`/api/v1/attempts/me${query}`);
+  },
 
   getMyStats: (subject: SubjectSlug) =>
     requestJson<StudentStatsResponse>(`/api/v1/stats/me${buildQuery({ subject })}`),

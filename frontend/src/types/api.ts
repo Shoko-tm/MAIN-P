@@ -162,6 +162,22 @@ export interface VariantSubmissionSummary {
   finished_at: string | null;
 }
 
+export interface VariantHardestTask {
+  task_id: number;
+  order_index: number;
+  kim_number: number;
+  part: number;
+  max_score_rate_pct: number;
+  avg_score_pct: number;
+}
+
+export interface VariantClassAnalytics {
+  completed_count: number;
+  avg_primary_pct: number;
+  avg_test_score: number | null;
+  hardest_tasks: VariantHardestTask[];
+}
+
 export interface VariantDetail {
   id: number;
   share_code: string;
@@ -176,6 +192,7 @@ export interface VariantDetail {
   created_at: string;
   tasks: VariantPublicTask[];
   submissions: VariantSubmissionSummary[];
+  class_analytics?: VariantClassAnalytics | null;
 }
 
 export interface AttemptStartResponse {
@@ -270,6 +287,39 @@ export interface CreatedVariantSummary {
   created_at: string;
 }
 
+export interface ExamSummaryStats {
+  completed_attempts: number;
+  unfinished_attempts: number;
+  full_kim_completed: number;
+  avg_test_score: number | null;
+  best_test_score: number | null;
+  last_test_score: number | null;
+  test_score_delta: number | null;
+  avg_primary_pct: number | null;
+  avg_duration_min: number | null;
+}
+
+export interface ScoreHistoryPoint {
+  attempt_id: number;
+  variant_share_code: string;
+  variant_title: string;
+  is_full_kim: boolean;
+  primary_score: number;
+  max_primary_score: number;
+  test_score_100: number | null;
+  finished_at: string | null;
+  duration_min: number | null;
+}
+
+export interface TopicMasteryItem {
+  topic_id: number;
+  kes_code: string;
+  title: string;
+  attempted: number;
+  correct: number;
+  accuracy_pct: number;
+}
+
 export interface StudentStatsResponse {
   subject_slug: SubjectSlug;
   total_solved: number;
@@ -278,6 +328,55 @@ export interface StudentStatsResponse {
   by_kim: KimStatItem[];
   recent_attempts: RecentAttemptSummary[];
   my_variants: CreatedVariantSummary[];
+  exam_summary?: ExamSummaryStats;
+  score_history?: ScoreHistoryPoint[];
+  by_topic?: TopicMasteryItem[];
+}
+
+export interface AttemptHistoryItem {
+  attempt_id: number;
+  variant_share_code: string;
+  variant_title: string;
+  subject_slug: SubjectSlug;
+  is_full_kim: boolean;
+  status: string;
+  primary_score: number;
+  max_primary_score: number;
+  test_score_100: number | null;
+  started_at: string;
+  finished_at: string | null;
+  duration_min: number | null;
+}
+
+export interface AttemptHistoryResponse {
+  items: AttemptHistoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface AttemptDraftPayload {
+  answers?: Record<string, string>;
+  self_scores?: Record<string, number>;
+}
+
+export interface AttemptDraftSaveResponse {
+  attempt_id: number;
+  status: AttemptStatus | string;
+  saved_at: string;
+}
+
+export interface AttemptSessionResponse {
+  attempt_id: number;
+  variant_share_code: string;
+  status: AttemptStatus;
+  started_at: string;
+  time_limit_min: number | null;
+  attempt_token: string | null;
+  answers: Record<string, string>;
+  part2_tasks: Part2SelfCheckTask[];
+  self_scores: Record<string, number>;
+  result: AttemptResult | null;
 }
 
 export interface AdminTaskPayload {

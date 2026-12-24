@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, ExternalLink, Target, Zap } from 'lucide-react';
+import { BarChart3, ExternalLink, Target, TrendingUp, Zap } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useSubjects } from '../context/SubjectsContext';
@@ -100,7 +100,14 @@ export function ProfilePage() {
           <p className="page-description">{user.email}</p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/progress"
+            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
+          >
+            <TrendingUp className="h-4 w-4" aria-hidden="true" />
+            <span>Полная история и график пробников</span>
+          </Link>
           {subjects.map((subj) => {
             const active = subj.slug === subject;
             const subjTheme = getSubjectTheme(subj.slug);
@@ -128,30 +135,44 @@ export function ProfilePage() {
         </div>
       )}
 
+      {/* Summary KPI Cards */}
+      <div className="mb-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500">Уникальных задач</div>
+            <div className="mt-1 text-3xl font-black text-slate-900">
+              {stats ? stats.total_solved : '—'}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500">Решены верно сейчас</div>
+            <div className="mt-1 text-3xl font-black text-emerald-600">
+              {stats ? stats.total_correct : '—'}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="text-xs font-semibold text-slate-500">Точность последних решений</div>
+            <div className="mt-1 text-3xl font-black text-blue-600">
+              {stats ? `${Math.round(stats.accuracy_pct)}%` : '—'}
+            </div>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          Освоение считается по последнему результату каждой уникальной задачи. Динамику тестовых баллов
+          на пробниках смотрите на странице{' '}
+          <Link to="/progress" className="font-bold text-blue-600 underline">
+            Прогресс
+          </Link>
+          .
+        </p>
+      </div>
+
       {loading || !stats ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
           Загрузка аналитики...
         </div>
       ) : (
         <>
-          {/* Summary KPI Cards */}
-          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-xs font-semibold text-slate-500">Всего решено задач</div>
-              <div className="mt-1 text-3xl font-black text-slate-900">{stats.total_solved}</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-xs font-semibold text-slate-500">Верно решено</div>
-              <div className="mt-1 text-3xl font-black text-emerald-600">{stats.total_correct}</div>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="text-xs font-semibold text-slate-500">Средняя точность</div>
-              <div className="mt-1 text-3xl font-black text-blue-600">
-                {Math.round(stats.accuracy_pct)}%
-              </div>
-            </div>
-          </div>
-
           {/* Per-KIM Mastery Bars + Train Weak KIMs CTA */}
           <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">

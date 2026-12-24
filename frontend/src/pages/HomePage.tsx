@@ -13,6 +13,7 @@ import {
   Layers3,
   Play,
   ShieldCheck,
+  TrendingUp,
 } from 'lucide-react';
 import { useSubjects } from '../context/SubjectsContext';
 import type { SubjectSlug } from '../types/api';
@@ -133,6 +134,14 @@ export function HomePage() {
               </span>
               <ArrowRight aria-hidden="true" />
             </Link>
+            <Link to="/progress" className="tool-row">
+              <span className="tool-icon"><TrendingUp aria-hidden="true" /></span>
+              <span className="tool-copy">
+                <strong>История и прогресс</strong>
+                <span>График баллов по пробникам, все попытки и темы для повторения.</span>
+              </span>
+              <ArrowRight aria-hidden="true" />
+            </Link>
             <Link to="/profile" className="tool-row">
               <span className="tool-icon"><BarChart3 aria-hidden="true" /></span>
               <span className="tool-copy">
@@ -208,6 +217,7 @@ export function HomePage() {
         <nav aria-label="Навигация в подвале">
           <Link to="/bank">Банк</Link>
           <Link to="/builder">Конструктор</Link>
+          <Link to="/progress">Прогресс</Link>
           <Link to="/profile">Профиль</Link>
         </nav>
       </footer>

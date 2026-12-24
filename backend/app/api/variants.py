@@ -1,17 +1,21 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Body, Depends, Header, status
+from fastapi import APIRouter, Body, Depends, Header, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_optional_user
+from app.api.deps import get_current_user, get_optional_user
 from app.db.session import get_db
 from app.models import User
 from app.schemas.tasks import TaskBankItem
 from app.schemas.variants import (
+    AttemptHistoryResponse,
     AttemptResult,
+    AttemptSessionResponse,
     FinalizeAttemptRequest,
     GeneratePreviewRequest,
     GeneratePreviewResponse,
+    SaveAttemptDraftRequest,
+    SaveAttemptDraftResponse,
     StartAttemptRequest,
     StartAttemptResponse,
     SubmitPart1Request,
@@ -25,8 +29,11 @@ from app.services.variants import (
     create_variant,
     finalize_attempt,
     generate_variant_preview,
+    get_attempt_session,
     get_completed_attempt_result,
     get_variant_sheet,
+    list_user_attempt_history,
+    save_attempt_draft,
     start_attempt,
     submit_attempt_part1,
     swap_variant_task,
@@ -108,6 +115,57 @@ def finalize_attempt_endpoint(
     db: Session = Depends(get_db),
 ) -> AttemptResult:
     return finalize_attempt(db, attempt_id, payload, attempt_token=x_attempt_token)
+
+
+@router.get("/attempts/me", response_model=AttemptHistoryResponse)
+def get_my_attempt_history_endpoint(
+    subject: str | None = None,
+    status_filter: str = Query(default="all", alias="status", pattern="^(all|completed|unfinished)$"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AttemptHistoryResponse:
+    return list_user_attempt_history(
+        db,
+        user=current_user,
+        subject_slug=subject,
+        status_filter=status_filter,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post("/attempts/{attempt_id}/draft", response_model=SaveAttemptDraftResponse)
+def save_attempt_draft_endpoint(
+    attempt_id: int,
+    payload: SaveAttemptDraftRequest,
+    x_attempt_token: str | None = Header(default=None, alias="X-Attempt-Token"),
+    current_user: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+) -> SaveAttemptDraftResponse:
+    return save_attempt_draft(
+        db,
+        attempt_id,
+        payload,
+        attempt_token=x_attempt_token,
+        current_user=current_user,
+    )
+
+
+@router.get("/attempts/{attempt_id}/session", response_model=AttemptSessionResponse)
+def get_attempt_session_endpoint(
+    attempt_id: int,
+    x_attempt_token: str | None = Header(default=None, alias="X-Attempt-Token"),
+    current_user: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+) -> AttemptSessionResponse:
+    return get_attempt_session(
+        db,
+        attempt_id,
+        attempt_token=x_attempt_token,
+        current_user=current_user,
+    )
 
 
 @router.get("/attempts/{attempt_id}", response_model=AttemptResult)

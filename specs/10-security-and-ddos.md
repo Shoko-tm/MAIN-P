@@ -100,6 +100,7 @@ Called during app creation/startup when `cfg.app_env == "production"`. Raises `R
 4. **Bounded Limiter Memory:** When unique tracked keys exceed `max_keys`, expired buckets are pruned and oldest keys evicted so memory remains strictly bounded.
 5. **Legacy Attempt Without `access_token`:** An attempt row with `access_token=None` never matches an empty/missing `X-Attempt-Token` header; authenticated owner, variant author, or admin can still read the completed protocol.
 6. **Attempt Access Check Before Completion:** Unauthorized callers receive `403 Forbidden` on `GET /api/v1/attempts/{id}` without leaking whether the attempt is completed or its contents.
+7. **Draft/Session Extension Boundary (see Spec 11):** `POST /attempts/{id}/draft` and `GET /attempts/{id}/session` additionally accept the authenticated attempt owner (never merely variant author), and `/session` returns the attempt's token only to that proven token holder or account owner so Spec 10 token-bound `submit-part1`/`finalize` remain unchanged.
 
 ---
 
