@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Filter, RotateCcw, Search } from 'lucide-react';
+import { Filter, RotateCcw, Search, X } from 'lucide-react';
 import { api } from '../api/client';
+import { SubjectSwitcher } from '../components/SubjectSwitcher';
 import { TaskCard } from '../components/TaskCard';
 import { VariantCartBar } from '../components/VariantCartBar';
 import { useSubjects } from '../context/SubjectsContext';
@@ -23,10 +24,9 @@ export function BankPage() {
   const { subjects, topicsBySubject, getSubjectSpec, loadTopics } = useSubjects();
   const { activeSubject, setActiveSubject } = useVariantCart();
 
-  const initialSubject = (searchParams.get('subject') as SubjectSlug) || activeSubject || 'math_prof';
-  const [subject, setSubject] = useState<SubjectSlug>(
-    initialSubject === 'physics' ? 'physics' : 'math_prof',
-  );
+  const paramSubject = searchParams.get('subject')?.trim();
+  const initialSubject: SubjectSlug = paramSubject || activeSubject || 'math_prof';
+  const [subject, setSubject] = useState<SubjectSlug>(initialSubject);
   const [selectedKims, setSelectedKims] = useState<number[]>(() => {
     const raw = searchParams.get('kim');
     if (!raw) return [];
@@ -71,7 +71,6 @@ export function BankPage() {
     [topicsBySubject, subject],
   );
 
-  // Sync filters -> URL query parameters
   useEffect(() => {
     const next = new URLSearchParams();
     next.set('subject', subject);
@@ -84,33 +83,51 @@ export function BankPage() {
     setSearchParams(next, { replace: true });
   }, [subject, selectedKims, topicId, difficulties, solveStatus, searchQuery, page, setSearchParams]);
 
-  // Load tasks matching active filters
-  const fetchTasks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.getTasks({
-        subject,
-        kim_numbers: selectedKims,
-        topic_id: topicId,
-        difficulty: difficulties,
-        solve_status: solveStatus,
-        q: searchQuery,
-        page,
-        page_size: 20,
-      });
-      setTasks(res.items);
-      setTotal(res.total);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка загрузки банка заданий');
-    } finally {
-      setLoading(false);
-    }
-  }, [subject, selectedKims, topicId, difficulties, solveStatus, searchQuery, page]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [query, setQuery] = useState(searchQuery);
 
   useEffect(() => {
-    void fetchTasks();
-  }, [fetchTasks]);
+    if (!searchQuery) {
+      setQuery('');
+      return;
+    }
+    const timer = window.setTimeout(() => setQuery(searchQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (query !== searchQuery) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setError(null);
+    api
+      .getTasks(
+        {
+          subject,
+          kim_numbers: selectedKims,
+          topic_id: topicId,
+          difficulty: difficulties,
+          solve_status: solveStatus,
+          q: query,
+          page,
+          page_size: 20,
+        },
+        signal,
+      )
+      .then((res) => {
+        if (signal.aborted) return;
+        setTasks(res.items);
+        setTotal(res.total);
+      })
+      .catch((err: unknown) => {
+        if (!signal.aborted) setError(err instanceof Error ? err.message : 'Ошибка загрузки банка заданий');
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [subject, selectedKims, topicId, difficulties, solveStatus, query, searchQuery, page]);
 
   const handleSubjectSwitch = (nextSlug: SubjectSlug) => {
     if (nextSlug === subject) return;
@@ -148,263 +165,269 @@ export function BankPage() {
   const part2Kims = subjectSpec.kim_structure.filter((s) => s.part === 2);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6">
-      {/* Subject Hero & Switcher */}
+    <div className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-6" data-subject={subject}>
       <div className="page-intro">
         <div>
-          <h1 className="page-heading text-slate-900">
-            Открытый банк заданий ФИПИ ЕГЭ-2026
-          </h1>
+          <h1 className="page-heading">Открытый банк заданий ФИПИ ЕГЭ-2026</h1>
           <p className="page-description">
             Официальные прототипы с мгновенной проверкой 1-й части, критериями и сборкой вариантов
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Выбор предмета">
-          {subjects.map((subj) => {
-            const isSelected = subj.slug === subject;
-            const subjTheme = getSubjectTheme(subj.slug);
-            return (
-              <button
-                key={subj.slug}
-                type="button"
-                onClick={() => handleSubjectSwitch(subj.slug)}
-                className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition-all ${
-                  isSelected
-                    ? `${subjTheme.accentBg} border-transparent text-white shadow-md`
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {subj.title}
-              </button>
-            );
-          })}
-        </div>
+        <SubjectSwitcher subjects={subjects} value={subject} onChange={handleSubjectSwitch} />
       </div>
 
-      {/* Filter Panel */}
-      <section
-        aria-label="Фильтры банка заданий"
-        className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-      >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-            <Filter className="h-4 w-4 text-slate-500" />
-            <span>Номера заданий КИМ ({subjectSpec.title})</span>
+      <div className="bank-layout">
+        <div className="bank-tools">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-3.5 h-4 w-4 text-ink-muted" aria-hidden="true" />
+            <input
+              id="bank-search-input"
+              type="search"
+              aria-label="Поиск по ФИПИ ID или тексту"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Поиск или FIPI ID"
+              className="w-full rounded-full border border-outline-variant bg-surface-lowest py-2.5 pl-10 pr-4 text-sm text-ink-primary placeholder:text-ink-muted focus:border-brand focus:outline-none"
+            />
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-slate-700">Найдено задач: {total}</span>
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="bank-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <Filter size={16} aria-hidden="true" /> Фильтры
+          </button>
+        </div>
+
+        <section
+          aria-label="Фильтры банка заданий"
+          id="bank-filters"
+          data-open={filtersOpen}
+          className="bank-filters"
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-display text-sm font-extrabold text-ink-primary">
+              <Filter className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              <span>Номера КИМ</span>
+            </div>
             <button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-full border border-outline-variant bg-surface-lowest px-3 py-1 text-xs font-semibold text-ink-secondary hover:bg-surface-high"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Сбросить фильтры</span>
             </button>
           </div>
-        </div>
 
-        {/* KIM Number Chips */}
-        <div className="space-y-3">
-          {part1Kims.length > 0 && (
+          <div className="space-y-3">
+            {part1Kims.length > 0 && (
+              <div>
+                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Часть 1 (краткий ответ)
+                </div>
+                <div className="kim-grid">
+                  {part1Kims.map((slot) => {
+                    const active = selectedKims.includes(slot.kim_number);
+                    return (
+                      <button
+                        key={slot.kim_number}
+                        type="button"
+                        onClick={() => toggleKim(slot.kim_number)}
+                        aria-pressed={active}
+                        className={`h-9 rounded-xl border text-xs font-bold transition-colors ${
+                          active
+                            ? theme.chipActive
+                            : 'border-outline-variant/60 bg-surface-lowest text-ink-secondary hover:border-outline-variant hover:bg-surface-high'
+                        }`}
+                      >
+                        №{slot.kim_number}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {part2Kims.length > 0 && (
+              <div>
+                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Часть 2 (развёрнутый ответ)
+                </div>
+                <div className="kim-grid">
+                  {part2Kims.map((slot) => {
+                    const active = selectedKims.includes(slot.kim_number);
+                    return (
+                      <button
+                        key={slot.kim_number}
+                        type="button"
+                        onClick={() => toggleKim(slot.kim_number)}
+                        aria-pressed={active}
+                        className={`h-9 rounded-xl border text-xs font-bold transition-colors ${
+                          active
+                            ? theme.chipActive
+                            : 'border-outline-variant/60 bg-surface-lowest text-ink-secondary hover:border-outline-variant hover:bg-surface-high'
+                        }`}
+                      >
+                        №{slot.kim_number}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 border-t border-outline-variant/40 pt-4 sm:grid-cols-2 lg:grid-cols-1">
             <div>
-              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Часть 1 (краткий ответ)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {part1Kims.map((slot) => {
-                  const active = selectedKims.includes(slot.kim_number);
-                  return (
-                    <button
-                      key={slot.kim_number}
-                      type="button"
-                      onClick={() => toggleKim(slot.kim_number)}
-                      aria-pressed={active}
-                      className={`h-9 min-w-11 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
-                        active
-                          ? theme.chipActive
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      №{slot.kim_number}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {part2Kims.length > 0 && (
-            <div>
-              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Часть 2 (развёрнутый ответ)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {part2Kims.map((slot) => {
-                  const active = selectedKims.includes(slot.kim_number);
-                  return (
-                    <button
-                      key={slot.kim_number}
-                      type="button"
-                      onClick={() => toggleKim(slot.kim_number)}
-                      aria-pressed={active}
-                      className={`h-9 min-w-11 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
-                        active
-                          ? theme.chipActive
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      №{slot.kim_number}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Secondary Filters: Topic, Difficulty, Solve Status, Search */}
-        <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 md:grid-cols-2 lg:grid-cols-4">
-          {/* Topic select */}
-          <div>
-            <label htmlFor="bank-topic-select" className="mb-1 block text-xs font-semibold text-slate-600">
-              Раздел кодификатора (КЭС)
-            </label>
-            <select
-              id="bank-topic-select"
-              value={topicId ?? ''}
-              onChange={(e) => {
-                setTopicId(e.target.value ? Number(e.target.value) : null);
-                setPage(1);
-              }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-            >
-              <option value="">Все разделы и темы</option>
-              {topicOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {'\u00A0\u00A0'.repeat(opt.depth)}
-                  {opt.kes_code} {opt.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Difficulty checkboxes */}
-          <div>
-            <div className="mb-1.5 text-xs font-semibold text-slate-600">Уровень сложности</div>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              {DIFFICULTY_OPTIONS.map((diff) => (
-                <label key={diff} className="inline-flex cursor-pointer items-center gap-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={difficulties.includes(diff)}
-                    onChange={() => toggleDifficulty(diff)}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                  />
-                  <span>{DIFFICULTY_LABELS[diff]}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* Solve status */}
-          <div>
-            <div className="mb-1.5 text-xs font-semibold text-slate-600">Статус решения</div>
-            <div className="flex flex-wrap gap-1">
-              {SOLVE_STATUS_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => {
-                    setSolveStatus(opt.value);
-                    setPage(1);
-                  }}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                    solveStatus === opt.value
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Search */}
-          <div>
-            <label htmlFor="bank-search-input" className="mb-1 block text-xs font-semibold text-slate-600">
-              Поиск по ФИПИ ID или тексту
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                id="bank-search-input"
-                type="search"
-                value={searchQuery}
+              <label htmlFor="bank-topic-select" className="mb-1.5 block text-xs font-semibold text-ink-secondary">
+                Раздел кодификатора (КЭС)
+              </label>
+              <select
+                id="bank-topic-select"
+                value={topicId ?? ''}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
+                  setTopicId(e.target.value ? Number(e.target.value) : null);
                   setPage(1);
                 }}
-                placeholder="Поиск по тексту или ФИПИ ID..."
-                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:outline-none"
-              />
+                className="w-full rounded-2xl border border-outline-variant bg-surface-lowest px-3.5 py-2 text-sm text-ink-primary focus:border-brand focus:outline-none"
+              >
+                <option value="">Все разделы и темы</option>
+                {topicOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {'\u00A0\u00A0'.repeat(opt.depth)}
+                    {opt.kes_code} {opt.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-xs font-semibold text-ink-secondary">Уровень сложности</div>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {DIFFICULTY_OPTIONS.map((diff) => (
+                  <label key={diff} className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-ink-primary">
+                    <input
+                      type="checkbox"
+                      checked={difficulties.includes(diff)}
+                      onChange={() => toggleDifficulty(diff)}
+                      className="h-4 w-4 rounded border-outline-variant"
+                    />
+                    <span>{DIFFICULTY_LABELS[diff]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 text-xs font-semibold text-ink-secondary">Статус решения</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {SOLVE_STATUS_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    aria-pressed={solveStatus === opt.value}
+                    type="button"
+                    onClick={() => {
+                      setSolveStatus(opt.value);
+                      setPage(1);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      solveStatus === opt.value
+                        ? 'bg-ink-primary text-surface-lowest'
+                        : 'bg-surface-lowest text-ink-secondary hover:bg-surface-high'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* Task Feed */}
-      {error && (
-        <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-          Загрузка заданий ФИПИ...
-        </div>
-      ) : tasks.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-          <div className="text-base font-bold text-slate-800">Задачи по выбранным фильтрам не найдены</div>
-          <p className="mt-1 text-sm text-slate-500">
-            Попробуйте сбросить часть фильтров или изменить поисковый запрос.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
-          ))}
-        </div>
-      )}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="mt-6 flex items-center justify-center gap-2">
           <button
             type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="ui-button ui-button-primary mt-4 w-full lg:hidden"
+            onClick={() => setFiltersOpen(false)}
           >
-            Назад
+            Показать задания
           </button>
-          <span className="px-3 text-sm font-medium text-slate-600">
-            Страница {page} из {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-          >
-            Далее
-          </button>
+        </section>
+
+        <div className="min-w-0">
+          <div className="bank-summary">
+            <span aria-live="polite">Найдено задач: {total}</span>
+            {selectedKims.map((kim) => (
+              <button type="button" key={kim} onClick={() => toggleKim(kim)} aria-label={`Снять №${kim}`}>
+                №{kim} <X size={14} aria-hidden="true" />
+              </button>
+            ))}
+            {(difficulties.length > 0 || topicId !== null || solveStatus !== 'all') && (
+              <button type="button" onClick={handleResetFilters}>
+                Сбросить все <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div
+              className="mb-4 rounded-bento border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-800 dark:text-rose-200"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+
+          {error ? null : loading ? (
+            <div className="rounded-bento border border-outline-variant/60 bg-surface-lowest p-10 text-center text-sm text-ink-muted">
+              Загрузка заданий ФИПИ...
+            </div>
+          ) : tasks.length === 0 ? (
+            <div className="rounded-bento border border-outline-variant/60 bg-surface-lowest p-10 text-center">
+              <div className="font-display text-base font-extrabold text-ink-primary">
+                Задачи по выбранным фильтрам не найдены
+              </div>
+              <p className="mt-1 text-sm text-ink-muted">
+                Попробуйте сбросить часть фильтров или изменить поисковый запрос.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {tasks.map((task) => (
+                <TaskCard key={task.id} task={task} />
+              ))}
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <div className="mt-6 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="ui-button ui-button-secondary disabled:opacity-40"
+              >
+                Назад
+              </button>
+              <span className="px-3 text-sm font-semibold text-ink-secondary">
+                Страница {page} из {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="ui-button ui-button-secondary disabled:opacity-40"
+              >
+                Далее
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       <VariantCartBar subject={subject} />
     </div>

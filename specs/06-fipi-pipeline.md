@@ -84,6 +84,7 @@ Loaded from environment variables and optional `.env` file:
 - `llm_model`: `LLM_MODEL` (default `"deepseek-v4-pro"`)
 - `llm_vision_model`: `LLM_VISION_MODEL` (default `"gemini-3.8-flash"`)
 - `llm_hard_model`: `LLM_HARD_MODEL` (default `"gpt-6.1-sol"`)
+- `llm_disable_thinking`: `LLM_DISABLE_THINKING` (default `False`; when `True`, sends `chat_template_kwargs: {"enable_thinking": false}` for OpenAI-compatible reasoning gateways like NVIDIA NIM)
 
 #### `ImportSummary`
 - `inserted_tasks`: `int`

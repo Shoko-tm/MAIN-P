@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { StudyDashboard } from '../components/StudyDashboard';
+import { VariantCode } from '../components/VariantCode';
+import { useAuth } from '../context/AuthContext';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,42 +10,26 @@ import {
   CheckCircle2,
   Clock3,
   FileCheck2,
-  Hash,
   Layers3,
-  Play,
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
 import { useSubjects } from '../context/SubjectsContext';
-import type { SubjectSlug } from '../types/api';
-
-const SUBJECT_COPY: Record<SubjectSlug, { short: string; description: string }> = {
-  math_prof: {
-    short: 'Математика',
-    description: 'От базовых вычислений до задач с развёрнутым доказательством.',
-  },
-  physics: {
-    short: 'Физика',
-    description: 'Формулы, графики и последовательности с проверкой части балла.',
-  },
-};
+import { getSubjectMeta, isGrade5Scale, pluralizeSubjects } from '../utils/subjectMeta';
 
 export function HomePage() {
   const { subjects } = useSubjects();
-  const navigate = useNavigate();
-  const [variantCode, setVariantCode] = useState('');
-  const [codeError, setCodeError] = useState('');
-
-  const handleOpenVariant = (event: FormEvent) => {
-    event.preventDefault();
-    const normalized = variantCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{1,12}$/.test(normalized)) {
-      setCodeError('Введите код варианта латинскими буквами и цифрами, без пробелов и символов.');
-      return;
-    }
-    setCodeError('');
-    navigate(`/v/${normalized}`);
-  };
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-5xl p-8">
+        <div className="ui-panel p-6 text-sm text-ink-muted" role="status">
+          Загружаем ваш план…
+        </div>
+      </div>
+    );
+  }
+  if (user) return <StudyDashboard user={user} home />;
 
   return (
     <div className="home-page">
@@ -69,43 +54,50 @@ export function HomePage() {
             </Link>
           </div>
           <div className="home-assurance" aria-label="Возможности платформы">
-            <span><CheckCircle2 aria-hidden="true" /> Проверка по правилам ЕГЭ</span>
-            <span><ShieldCheck aria-hidden="true" /> Работает офлайн</span>
+            <span>
+              <CheckCircle2 aria-hidden="true" /> Проверка по правилам ЕГЭ
+            </span>
+            <span>
+              <ShieldCheck aria-hidden="true" /> Работает офлайн
+            </span>
           </div>
+          <VariantCode />
         </div>
 
         <div className="home-subject-sheet" aria-label="Выбор предмета">
           <div className="sheet-topline">
-            <span>План подготовки</span>
-            <span className="sheet-status">2 предмета</span>
+            <span>Выберите предмет</span>
+            <span className="sheet-status">{pluralizeSubjects(subjects.length)}</span>
           </div>
-          <p className="sheet-intro">Выберите предмет — фильтр в банке уже будет настроен.</p>
+
           <div className="subject-links">
-            {subjects.map((subject) => (
-              <Link
-                key={subject.slug}
-                to={`/bank?subject=${subject.slug}`}
-                className={`subject-link subject-link-${subject.slug}`}
-              >
-                <span className="subject-link-index" aria-hidden="true">
-                  {subject.slug === 'math_prof' ? '∑' : 'φ'}
-                </span>
-                <span className="subject-link-copy">
-                  <strong>{subject.title}</strong>
-                  <span>{SUBJECT_COPY[subject.slug].description}</span>
-                  <span className="subject-link-meta">
-                    <span>{subject.total_kim_tasks} номеров КИМ</span>
-                    <span><Clock3 aria-hidden="true" /> {subject.default_duration_min} мин</span>
+            {subjects.map((subject) => {
+              const meta = getSubjectMeta(subject.slug);
+              return (
+                <Link
+                  key={subject.slug}
+                  to={`/bank?subject=${subject.slug}`}
+                  data-subject={subject.slug}
+                  className={`subject-link subject-link-${subject.slug}`}
+                >
+                  <span className="subject-link-index" aria-hidden="true">
+                    {meta.symbol}
                   </span>
-                </span>
-                <ArrowUpRight className="subject-link-arrow" aria-hidden="true" />
-              </Link>
-            ))}
-          </div>
-          <div className="sheet-footer" aria-hidden="true">
-            <span>КИМ</span>
-            <div>{Array.from({ length: 8 }, (_, index) => <i key={index} />)}</div>
-            <span>2026</span>
+                  <span className="subject-link-copy">
+                    <strong>{subject.title}</strong>
+                    <span>{meta.description}</span>
+                    <span className="subject-link-meta">
+                      <span>{subject.total_kim_tasks} номеров КИМ</span>
+                      <span>
+                        <Clock3 aria-hidden="true" /> {subject.default_duration_min} мин
+                      </span>
+                      {isGrade5Scale(subject) && <span>5-балльная шкала</span>}
+                    </span>
+                  </span>
+                  <ArrowUpRight className="subject-link-arrow" aria-hidden="true" />
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -116,75 +108,47 @@ export function HomePage() {
           <p>Начните с отдельной задачи или сразу соберите полноценный экзамен.</p>
         </div>
 
-        <div className="home-workspace-grid">
-          <div className="tool-list">
-            <Link to="/bank" className="tool-row">
-              <span className="tool-icon"><BookOpen aria-hidden="true" /></span>
-              <span className="tool-copy">
-                <strong>Тренировать задания</strong>
-                <span>Фильтры по КИМ и КЭС, ответы, решения и критерии.</span>
-              </span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-            <Link to="/builder" className="tool-row">
-              <span className="tool-icon"><Layers3 aria-hidden="true" /></span>
-              <span className="tool-copy">
-                <strong>Собрать свой вариант</strong>
-                <span>Полный КИМ или подборка слабых номеров, ссылка и QR для класса.</span>
-              </span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-            <Link to="/progress" className="tool-row">
-              <span className="tool-icon"><TrendingUp aria-hidden="true" /></span>
-              <span className="tool-copy">
-                <strong>История и прогресс</strong>
-                <span>График баллов по пробникам, все попытки и темы для повторения.</span>
-              </span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-            <Link to="/profile" className="tool-row">
-              <span className="tool-icon"><BarChart3 aria-hidden="true" /></span>
-              <span className="tool-copy">
-                <strong>Перейти в профиль</strong>
-                <span>Точность по номерам, история попыток и созданные варианты.</span>
-              </span>
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          </div>
-
-          <section className="variant-code-panel" aria-labelledby="variant-code-title">
-            <Hash aria-hidden="true" className="variant-code-icon" />
-            <h3 id="variant-code-title">Открыть работу по коду</h3>
-            <p>Откройте работу, которую подготовил учитель или одноклассник.</p>
-            <form onSubmit={handleOpenVariant} noValidate>
-              <label htmlFor="home-variant-code">Код варианта</label>
-              <div className="variant-code-input-row">
-                <input
-                  id="home-variant-code"
-                  value={variantCode}
-                  onChange={(event) => {
-                    setVariantCode(event.target.value);
-                    if (codeError) setCodeError('');
-                  }}
-                  placeholder="Например, K7P9M2"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  maxLength={12}
-                  aria-describedby={codeError ? 'home-variant-code-error' : undefined}
-                  aria-invalid={Boolean(codeError)}
-                />
-                <button type="submit" className="ui-button ui-button-primary">
-                  Открыть вариант
-                  <Play aria-hidden="true" />
-                </button>
-              </div>
-              {codeError && (
-                <p id="home-variant-code-error" className="form-error" role="alert">
-                  {codeError}
-                </p>
-              )}
-            </form>
-          </section>
+        <div className="tool-list">
+          <Link to="/bank" className="tool-row">
+            <span className="tool-icon">
+              <BookOpen aria-hidden="true" />
+            </span>
+            <span className="tool-copy">
+              <strong>Тренировать задания</strong>
+              <span>Фильтры по КИМ и КЭС, ответы, решения, файлы КЕГЭ и критерии.</span>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+          <Link to="/builder" className="tool-row">
+            <span className="tool-icon">
+              <Layers3 aria-hidden="true" />
+            </span>
+            <span className="tool-copy">
+              <strong>Собрать свой вариант</strong>
+              <span>Полный КИМ или подборка слабых номеров, ссылка и QR для класса.</span>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+          <Link to="/progress" className="tool-row">
+            <span className="tool-icon">
+              <TrendingUp aria-hidden="true" />
+            </span>
+            <span className="tool-copy">
+              <strong>История и прогресс</strong>
+              <span>График баллов по пробникам, все попытки и темы для повторения.</span>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+          <Link to="/profile" className="tool-row">
+            <span className="tool-icon">
+              <BarChart3 aria-hidden="true" />
+            </span>
+            <span className="tool-copy">
+              <strong>Перейти в профиль</strong>
+              <span>Точность по номерам, история попыток и созданные варианты.</span>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
         </div>
       </section>
 
@@ -197,7 +161,7 @@ export function HomePage() {
           <div>
             <FileCheck2 aria-hidden="true" />
             <strong>Проверьте</strong>
-            <span>Числа, последовательности и частичные баллы — сразу после ответа.</span>
+            <span>Числа, слова, пары чисел и частичные баллы — сразу после ответа.</span>
           </div>
           <div>
             <Layers3 aria-hidden="true" />
@@ -213,7 +177,7 @@ export function HomePage() {
       </section>
 
       <footer className="home-footer">
-        <span>ФИПИ Банк · Профильная математика и физика</span>
+        <span>ФИПИ Банк · Открытая подготовка к ЕГЭ-2026</span>
         <nav aria-label="Навигация в подвале">
           <Link to="/bank">Банк</Link>
           <Link to="/builder">Конструктор</Link>

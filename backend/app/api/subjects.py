@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.ege_specs import SUBJECT_SPECS
 from app.db.session import get_db
 from app.models import Subject, Topic
 from app.schemas.subjects import KimStructureItem, SubjectOut, TopicTreeNode
@@ -20,6 +21,7 @@ def list_subjects(db: Session = Depends(get_db)) -> list[SubjectOut]:
     for subj in subjects:
         raw_structure = json.loads(subj.kim_structure_json or "[]")
         raw_scale = json.loads(subj.score_scale_json or "{}")
+        spec = SUBJECT_SPECS.get(subj.slug)
         result.append(
             SubjectOut(
                 id=subj.id,
@@ -28,6 +30,7 @@ def list_subjects(db: Session = Depends(get_db)) -> list[SubjectOut]:
                 total_kim_tasks=subj.total_kim_tasks,
                 max_primary_score=subj.max_primary_score,
                 default_duration_min=subj.default_duration_min,
+                scale_type=spec.scale_type if spec is not None else "test_100",
                 kim_structure=[KimStructureItem(**item) for item in raw_structure],
                 score_scale={str(k): int(v) for k, v in raw_scale.items()},
             )

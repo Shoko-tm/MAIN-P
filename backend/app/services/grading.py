@@ -10,6 +10,8 @@ from app.core.ege_specs import SUBJECT_SPECS
 MatchStatus = Literal["correct", "partial", "wrong", "self_checked"]
 
 _WHITESPACE_RE = re.compile(r"\s+")
+_TEXT_STRIP_RE = re.compile(r"[\s.,;:!?\"'«»()\-—–]+", re.UNICODE)
+_MULTI_SEP_RE = re.compile(r"[\s;]+")
 _UNICODE_MINUSES = ("\u2212", "\u2013", "\u2014", "−", "–", "—")
 
 
@@ -28,6 +30,36 @@ def normalize_answer(raw: str | None) -> str:
     for ch in _UNICODE_MINUSES:
         cleaned = cleaned.replace(ch, "-")
     return cleaned
+
+
+def normalize_text_answer(raw: str | None) -> str:
+    if raw is None:
+        return ""
+    lowered = raw.strip().lower().replace("ё", "е")
+    return _TEXT_STRIP_RE.sub("", lowered)
+
+
+def _normalize_number_token(token: str) -> str:
+    cleaned = token.strip().replace(",", ".")
+    for ch in _UNICODE_MINUSES:
+        cleaned = cleaned.replace(ch, "-")
+    return cleaned
+
+
+def _tokenize_multi_number(raw: str | None) -> list[str]:
+    if raw is None:
+        return []
+    parts = [p for p in _MULTI_SEP_RE.split(raw.strip()) if p]
+    return [_normalize_number_token(p) for p in parts]
+
+
+def _tokens_equal(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    try:
+        return Decimal(a) == Decimal(b)
+    except InvalidOperation:
+        return False
 
 
 def _edit_distance(a: str, b: str) -> int:
@@ -60,6 +92,53 @@ def grade_part1_answer(
     expected_answer: str | None,
     max_primary_score: int,
 ) -> GradeResult:
+    if answer_type == "text":
+        norm_user = normalize_text_answer(user_answer)
+        if not norm_user or not expected_answer:
+            return GradeResult("wrong", 0, False)
+        variants = [
+            normalize_text_answer(v)
+            for v in expected_answer.split("|")
+            if normalize_text_answer(v)
+        ]
+        if norm_user in variants:
+            return GradeResult("correct", max_primary_score, True)
+        return GradeResult("wrong", 0, False)
+
+    if answer_type == "multi_number":
+        user_tokens = _tokenize_multi_number(user_answer)
+        exp_tokens = _tokenize_multi_number(expected_answer)
+        if not user_tokens or not exp_tokens:
+            return GradeResult("wrong", 0, False)
+        if len(user_tokens) == len(exp_tokens) and all(
+            _tokens_equal(u, e) for u, e in zip(user_tokens, exp_tokens, strict=True)
+        ):
+            return GradeResult("correct", max_primary_score, True)
+        if max_primary_score >= 2:
+            if len(exp_tokens) == 2:
+                if len(user_tokens) == 2:
+                    matched = sum(
+                        1
+                        for u, e in zip(user_tokens, exp_tokens, strict=True)
+                        if _tokens_equal(u, e)
+                    )
+                    if matched == 1:
+                        return GradeResult("partial", 1, False)
+                elif len(user_tokens) == 1 and any(
+                    _tokens_equal(user_tokens[0], e) for e in exp_tokens
+                ):
+                    return GradeResult("partial", 1, False)
+            elif len(exp_tokens) == 4 and len(user_tokens) == 4:
+                pair1 = _tokens_equal(user_tokens[0], exp_tokens[0]) and _tokens_equal(
+                    user_tokens[1], exp_tokens[1]
+                )
+                pair2 = _tokens_equal(user_tokens[2], exp_tokens[2]) and _tokens_equal(
+                    user_tokens[3], exp_tokens[3]
+                )
+                if pair1 ^ pair2:
+                    return GradeResult("partial", 1, False)
+        return GradeResult("wrong", 0, False)
+
     norm_user = normalize_answer(user_answer)
     norm_exp = normalize_answer(expected_answer)
 
@@ -84,10 +163,14 @@ def grade_part1_answer(
         if seq_user == seq_exp:
             return GradeResult("correct", max_primary_score, True)
         if max_primary_score >= 2:
-            if len(seq_user) == len(seq_exp) and _hamming_distance(seq_user, seq_exp) == 1:
-                return GradeResult("partial", 1, False)
-            if abs(len(seq_user) - len(seq_exp)) == 1 and _edit_distance(seq_user, seq_exp) == 1:
-                return GradeResult("partial", 1, False)
+            if len(seq_exp) >= 5:
+                if len(seq_user) == len(seq_exp) and _hamming_distance(seq_user, seq_exp) in (1, 2):
+                    return GradeResult("partial", 1, False)
+            else:
+                if len(seq_user) == len(seq_exp) and _hamming_distance(seq_user, seq_exp) == 1:
+                    return GradeResult("partial", 1, False)
+                if abs(len(seq_user) - len(seq_exp)) == 1 and _edit_distance(seq_user, seq_exp) == 1:
+                    return GradeResult("partial", 1, False)
         return GradeResult("wrong", 0, False)
 
     if answer_type == "seq_unordered":

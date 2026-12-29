@@ -30,7 +30,8 @@ function isValidEntry(raw: unknown): raw is AttemptJournalEntry {
     Number.isInteger(item.attempt_id) &&
     typeof item.variant_share_code === 'string' &&
     typeof item.variant_title === 'string' &&
-    (item.subject_slug === 'math_prof' || item.subject_slug === 'physics') &&
+    typeof item.subject_slug === 'string' &&
+    item.subject_slug.trim().length > 0 &&
     typeof item.status === 'string' &&
     typeof item.primary_score === 'number' &&
     typeof item.max_primary_score === 'number' &&

@@ -140,6 +140,12 @@ class Task(Base):
         default="[]",
         server_default="[]",
     )
+    attachments_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="[]",
+        server_default="[]",
+    )
     short_answer: Mapped[str | None] = mapped_column(String(255), nullable=True)
     answer_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
     solution_text: Mapped[str | None] = mapped_column(Text, nullable=True)

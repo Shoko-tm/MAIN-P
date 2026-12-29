@@ -6,29 +6,34 @@ import type { SubjectSlug, TaskBankItem } from '../types/api';
 const CART_STORAGE_KEY = 'ege_variant_cart_v1';
 const SUBJECT_STORAGE_KEY = 'ege_active_subject_v1';
 
-type CartState = Record<SubjectSlug, TaskBankItem[]>;
+type CartState = Record<string, TaskBankItem[]>;
 
 function loadInitialCart(): CartState {
   try {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CartState>;
-      return {
-        math_prof: Array.isArray(parsed.math_prof) ? parsed.math_prof : [],
-        physics: Array.isArray(parsed.physics) ? parsed.physics : [],
-      };
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const result: CartState = {};
+        for (const [slug, list] of Object.entries(parsed)) {
+          if (Array.isArray(list)) {
+            result[slug] = list as TaskBankItem[];
+          }
+        }
+        return result;
+      }
     }
   } catch {
     // ignore corrupted storage
   }
-  return { math_prof: [], physics: [] };
+  return {};
 }
 
 function loadInitialSubject(): SubjectSlug {
   try {
     const raw = localStorage.getItem(SUBJECT_STORAGE_KEY);
-    if (raw === 'physics' || raw === 'math_prof') {
-      return raw;
+    if (raw && raw.trim().length > 0) {
+      return raw.trim();
     }
   } catch {
     // ignore

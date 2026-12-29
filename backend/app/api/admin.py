@@ -133,6 +133,10 @@ def create_admin_task(
         difficulty=payload.difficulty,
         condition_text=payload.condition_text,
         images_json=json.dumps(payload.images, ensure_ascii=False),
+        attachments_json=json.dumps(
+            [a.model_dump() for a in payload.attachments],
+            ensure_ascii=False,
+        ),
         short_answer=payload.short_answer,
         answer_unit=payload.answer_unit.strip() if payload.answer_unit else None,
         solution_text=payload.solution_text,
@@ -179,6 +183,8 @@ def update_admin_task(
         task.condition_text = updates["condition_text"]
     if "images" in updates and updates["images"] is not None:
         task.images_json = json.dumps(updates["images"], ensure_ascii=False)
+    if "attachments" in updates and updates["attachments"] is not None:
+        task.attachments_json = json.dumps(updates["attachments"], ensure_ascii=False)
     if "short_answer" in updates:
         task.short_answer = updates["short_answer"]
     if "answer_unit" in updates:

@@ -81,6 +81,13 @@ describe('Module 09: Product Home, responsive navigation and Open UI-informed de
     });
   });
 
+  it('AC-12.1: code entry precedes subject choices in the hero', () => {
+    renderApp('/');
+    const code = screen.getByLabelText('Код варианта');
+    expect(code.closest('.home-hero')).toBeTruthy();
+    expect(code.compareDocumentPosition(screen.getByLabelText('Выбор предмета')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('AC-09.1: renders a real home page with links to all key product destinations', () => {
     renderApp('/');
     const main = screen.getByRole('main');

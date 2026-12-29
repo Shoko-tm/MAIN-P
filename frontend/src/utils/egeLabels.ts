@@ -1,4 +1,5 @@
 import type { AnswerType, DifficultyLevel, SubjectSlug, TopicNode } from '../types/api';
+import { getSubjectMeta } from './subjectMeta';
 
 export const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
   basic: 'Базовый',
@@ -7,15 +8,20 @@ export const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
 };
 
 export const DIFFICULTY_BADGE_CLASSES: Record<DifficultyLevel, string> = {
-  basic: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  medium: 'bg-amber-50 text-amber-700 border-amber-200',
-  high: 'bg-rose-50 text-rose-700 border-rose-200',
+  basic:
+    'bg-emerald-500/10 text-emerald-800 border-emerald-500/25 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/30',
+  medium:
+    'bg-amber-500/12 text-amber-800 border-amber-500/30 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-400/30',
+  high:
+    'bg-rose-500/10 text-rose-800 border-rose-500/25 dark:bg-rose-400/15 dark:text-rose-200 dark:border-rose-400/30',
 };
 
 export const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
   number: 'Краткий ответ (число)',
   seq_ordered: 'Упорядоченная последовательность цифр',
   seq_unordered: 'Множественный выбор цифр',
+  text: 'Слово или буквенная строка',
+  multi_number: 'Несколько чисел через пробел',
   extended: 'Развёрнутый ответ (2-я часть)',
 };
 
@@ -61,24 +67,5 @@ export function pluralizeTasks(n: number): string {
 }
 
 export function getSubjectTheme(slug: SubjectSlug) {
-  if (slug === 'physics') {
-    return {
-      accentBg: 'bg-emerald-600',
-      accentHover: 'hover:bg-emerald-700',
-      accentSoftBg: 'bg-emerald-50',
-      accentSoftText: 'text-emerald-800',
-      accentBorder: 'border-emerald-600',
-      chipActive: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
-      badge: 'bg-emerald-100 text-emerald-800',
-    };
-  }
-  return {
-    accentBg: 'bg-blue-600',
-    accentHover: 'hover:bg-blue-700',
-    accentSoftBg: 'bg-blue-50',
-    accentSoftText: 'text-blue-800',
-    accentBorder: 'border-blue-600',
-    chipActive: 'bg-blue-600 text-white border-blue-600 shadow-sm',
-    badge: 'bg-blue-100 text-blue-800',
-  };
+  return getSubjectMeta(slug).theme;
 }

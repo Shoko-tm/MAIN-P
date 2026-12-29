@@ -413,6 +413,64 @@ describe('Spec 11: progress, history, drafts, mistake work and teacher analytics
     });
   });
 
+  it('AC-13.1: personalized landing resumes the unfinished attempt', async () => {
+    authAs('student');
+    historyRows = [{
+      attempt_id: 12, variant_share_code: 'M123', subject_slug: 'math_prof',
+      variant_title: 'Пробный экзамен', status: 'in_progress', is_full_kim: true,
+      primary_score: 0, max_primary_score: 32, test_score_100: null,
+      started_at: '2026-04-04T10:00:00Z', finished_at: null, duration_min: null,
+    }];
+    renderApp('/');
+    expect(await screen.findByRole('heading', { name: /Здравствуйте, alex_ege/ })).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Продолжить работу' })).toHaveAttribute('href', '/v/M123?resume=12');
+    expect(screen.getByLabelText('Код варианта')).toBeVisible();
+  });
+
+  it('AC-13.1: fresh account has a starter practice', async () => {
+    authAs('student');
+    statsPayload = { ...EXTENDED_STATS, exam_summary: undefined, total_solved: 0, by_topic: [] };
+    renderApp('/');
+    expect(await screen.findByRole('link', { name: 'Начать тренировку' })).toHaveAttribute(
+      'href', '/builder?subject=math_prof&kim=1,2,3,4,5');
+  });
+
+  it('AC-13.2: mastery links open the corresponding bank number', async () => {
+    authAs('student');
+    statsPayload = { ...EXTENDED_STATS, by_kim: [
+      { kim_number: 8, part: 1, attempted: 2, correct: 1, accuracy_pct: 50 },
+    ] };
+    renderApp('/profile');
+    expect(await screen.findByRole('link', { name: /Задание №8/ })).toHaveAttribute('href', '/bank?subject=math_prof&kim=8');
+  });
+
+  it('AC-13.3: goal survives remount and is scoped to account and subject', async () => {
+    authAs('student');
+    const page = renderApp('/profile');
+    const goal = await screen.findByLabelText('Цель в баллах');
+    fireEvent.change(goal, { target: { value: '101' } });
+    expect(goal).toBeInvalid();
+    fireEvent.change(goal, { target: { value: '90' } });
+    fireEvent.click(screen.getByText('Сохранить цель'));
+    page.unmount();
+    const home = renderApp('/');
+    expect(await screen.findByText('До цели — 4 балла')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Физика' }));
+    expect(await screen.findByText('Поставить цель')).toBeVisible();
+    home.unmount();
+    authAs('student', 'other', 9);
+    localStorage.setItem('ege_active_subject_v1', 'math_prof');
+    renderApp('/');
+    expect(await screen.findByText('Поставить цель')).toBeVisible();
+  });
+
+  it('AC-12.4: shows a first practice link for an empty journal', async () => {
+    renderApp('/progress');
+    const start = await screen.findByRole('link', { name: 'Начать с пяти заданий' });
+    expect(start).toHaveAttribute('href', '/builder?subject=math_prof&kim=1,2,3,4,5');
+    expect(screen.queryByText('Завершено работ')).toBeNull();
+  });
+
   it('AC-11.6: /progress shows exam KPIs, accessible chart, weak topic links, status filters and pagination', async () => {
     authAs('student');
     const rows = Array.from({ length: 12 }, (_, idx) => {

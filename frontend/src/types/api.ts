@@ -1,5 +1,7 @@
-export type SubjectSlug = 'math_prof' | 'physics';
-export type AnswerType = 'number' | 'seq_ordered' | 'seq_unordered' | 'extended';
+export type KnownSubjectSlug = 'math_prof' | 'physics' | 'math_base' | 'russian' | 'informatics';
+export type SubjectSlug = KnownSubjectSlug | (string & {});
+export type AnswerType = 'number' | 'seq_ordered' | 'seq_unordered' | 'text' | 'multi_number' | 'extended';
+export type ScaleType = 'test_100' | 'grade_5';
 export type DifficultyLevel = 'basic' | 'medium' | 'high';
 export type SolveStatusFilter = 'all' | 'unsolved' | 'wrong' | 'solved';
 export type UserSolveStatus = 'unsolved' | 'solved' | 'wrong' | null;
@@ -22,6 +24,7 @@ export interface SubjectSpec {
   total_kim_tasks: number;
   max_primary_score: number;
   default_duration_min: number;
+  scale_type?: ScaleType;
   kim_structure: KimSlotSpec[];
   score_scale?: Record<string, number> | number[];
 }
@@ -37,6 +40,12 @@ export interface TopicNode {
 export interface GradingCriterion {
   score: number;
   description: string;
+}
+
+export interface TaskAttachment {
+  name: string;
+  url: string;
+  size_bytes?: number | null;
 }
 
 export interface TaskTopicRef {
@@ -58,6 +67,7 @@ export interface TaskBankItem {
   difficulty: DifficultyLevel;
   condition_text: string;
   images: string[];
+  attachments?: TaskAttachment[];
   short_answer?: string | null;
   answer_unit?: string | null;
   solution_text?: string | null;
@@ -148,6 +158,7 @@ export interface VariantPublicTask {
   difficulty: DifficultyLevel;
   condition_text: string;
   images: string[];
+  attachments?: TaskAttachment[];
   answer_unit?: string | null;
 }
 
@@ -224,6 +235,7 @@ export interface AttemptReviewItem {
   answer_type: AnswerType;
   condition_text: string;
   images: string[];
+  attachments?: TaskAttachment[];
   user_answer: string | null;
   match_status: MatchStatus;
   awarded_primary_score: number;
@@ -390,6 +402,7 @@ export interface AdminTaskPayload {
   difficulty: DifficultyLevel;
   condition_text: string;
   images: string[];
+  attachments?: TaskAttachment[];
   short_answer?: string | null;
   answer_unit?: string | null;
   solution_text?: string | null;

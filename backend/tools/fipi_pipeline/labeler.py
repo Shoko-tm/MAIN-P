@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from app.core.ege_specs import SUBJECT_SPECS
 from tools.fipi_pipeline.schemas import (
     LabeledTaskRecord,
     LabelerConfig,
@@ -31,6 +32,7 @@ def normalize_latex_delimiters(text: str) -> str:
     text = INLINE_PAREN_TEX_RE.sub(lambda m: f"${m.group(1).strip()}$", text)
     return text
 
+
 MIME_BY_SUFFIX: dict[str, str] = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -40,35 +42,48 @@ MIME_BY_SUFFIX: dict[str, str] = {
     ".svg": "image/svg+xml",
 }
 
-SYSTEM_PROMPT = """Ты — эксперт предметной комиссии ЕГЭ-2026 по профильной математике и физике.
+
+def build_system_prompt(subject_slug: SubjectSlug) -> str:
+    """Build a focused, subject-specific labeling prompt from SUBJECT_SPECS."""
+    spec = SUBJECT_SPECS[subject_slug]
+    kim_guide = spec.labeler_kim_guide or f"{spec.slug} (1..{spec.total_kim_tasks})"
+    return f"""Ты — эксперт предметной комиссии ЕГЭ-2026 по предмету «{spec.title}».
 Преобразуй задание из Открытого банка ФИПИ в строго валидный JSON без пояснений вне JSON.
 Обязательные поля JSON:
 - fipi_id (строка)
-- subject_slug ("math_prof" или "physics")
+- subject_slug ("{spec.slug}")
 - kes_code (код КЭС, например "1.2")
 - topic_title (название темы)
-- kim_number (номер задания КИМ ЕГЭ-2026: 1..19 для math_prof, 1..26 для physics)
+- kim_number (номер задания КИМ ЕГЭ-2026: 1..{spec.total_kim_tasks})
 - part (1 или 2)
-- answer_type ("number", "seq_ordered", "seq_unordered" или "extended")
-- max_primary_score (1..4)
+- answer_type ("number", "seq_ordered", "seq_unordered", "text", "multi_number" или "extended")
+- max_primary_score (целое число по спецификации КИМ)
 - difficulty ("basic", "medium" или "high")
 - condition_text (чистый текст условия; формулы LaTeX оформляй СТРОГО через $...$ и $$...$$, без \\(...\\) и \\[...\\])
 - images (массив локальных URL изображений)
-- short_answer (СТРОКА краткого ответа для части 1, например "4" или "0.25", или null для части 2)
+- attachments (массив локальных файлов-вложений)
+- short_answer (СТРОКА краткого ответа для части 1 или null для части 2)
 - solution_text (подробное пошаговое решение; формулы LaTeX СТРОГО через $...$ и $$...$$)
-- grading_criteria (массив [{"score": int, "description": str}] для части 2, иначе [])
+- grading_criteria (массив [{{"score": int, "description": str}}] для части 2, иначе [])
 - confidence (число от 0.0 до 1.0)
 
-Правила формата краткого ответа (Часть 1): только число (десятичная точка ".") или последовательность цифр без пробелов, единиц измерения и знаков ";".
+Правила формата краткого ответа (Часть 1):
+- number: число с десятичной точкой "." без пробелов и единиц измерения.
+- seq_ordered / seq_unordered: последовательность цифр без пробелов.
+- text: слово/буквы в нижнем регистре без пробелов (для допустимых синонимов используй разделитель "|").
+- multi_number: числа через одиночный пробел (например "120 450").
 
-Точная карта номеров КИМ ЕГЭ-2026:
-1) math_prof (1..19):
-   Часть 1 (number, 1 балл): №1 планиметрия; №2 векторы; №3 стереометрия; №4 начала теории вероятностей; №5 вероятности сложных событий; №6 простейшие уравнения; №7 вычисления и преобразования выражений; №8 производная и первообразная (графики); №9 задачи с прикладным содержанием; №10 текстовые задачи; №11 графики функций; №12 наибольшее/наименьшее значение функции.
-   Часть 2 (extended): №13 уравнения (2 б.); №14 стереометрия (3->2 б. в нашей схеме); №15 неравенства (2 б.); №16 экономическая задача (2 б.); №17 планиметрия (4 б.); №18 задача с параметром (4 б.); №19 числа и их свойства (4 б.).
-2) physics (1..26):
-   Часть 1: №1 кинематика (1 б., number); №2 динамика (1 б., number); №3 статика/законы сохранения (1 б., number); №4 колебания/волны (1 б., number); №5 механика 2 верных утверждения (2 б., seq_unordered); №6 механика соответствие/изменение величин (2 б., seq_ordered); №7 МКТ/газы (1 б., number); №8 термодинамика/КПД (1 б., number); №9 МКТ/термодинамика 2 утверждения (2 б., seq_unordered); №10 МКТ/термодинамика соответствие (2 б., seq_ordered); №11 электродинамика/цепи (1 б., number); №12 магнетизм/оптика (1 б., number); №13 оптика/колебания (1 б., number); №14 электродинамика соответствие (2 б., seq_ordered); №15 электродинамика 2 утверждения (2 б., seq_unordered); №16 квантовая/ядерная физика (1 б., number); №17 квантовая соответствие (2 б., seq_ordered); №18 выбор верных утверждений о физических явлениях (2 б., seq_unordered); №19 показания приборов/погрешность (1 б., number); №20 планирование эксперимента (1 б., number).
-   Часть 2 (extended): №21 качественная задача (3 б.); №22-№23 расчётные задачи повышенного уровня (2 б.); №24-№25 расчётные задачи высокого уровня (3 б.); №26 механика с обоснованием (4 б.).
+Карта номеров КИМ ЕГЭ-2026 для {spec.slug}:
+{kim_guide}
 """
+
+
+SYSTEM_PROMPT = "\n\n".join(
+    [
+        "Точная карта номеров КИМ ЕГЭ-2026 по всем поддерживаемым предметам:",
+        *(spec.labeler_kim_guide for spec in SUBJECT_SPECS.values() if spec.labeler_kim_guide),
+    ]
+)
 
 
 def strip_reasoning_and_fences(raw_text: str) -> str:
@@ -106,7 +121,6 @@ def _encode_local_image_as_data_uri(public_image_url: str, static_dir: Path) -> 
     file_path = static_dir / Path(rel_str)
     if not file_path.exists():
         return None
-    # Prefer sibling .png sidecar for .gif images (better support & faster on vision gateways)
     if file_path.suffix.lower() == ".gif":
         png_sidecar = file_path.with_suffix(".png")
         if png_sidecar.exists():
@@ -127,11 +141,12 @@ def _build_user_message_content(
         f"Код КЭС (kes_code): {record.kes_code or '1.1'}",
         f"Тема (topic_title): {record.topic_title or 'Общий раздел'}",
         f"Изображения (images): {json.dumps(record.images, ensure_ascii=False)}",
+        f"Файлы-вложения (attachments): {json.dumps([a.model_dump() for a in record.attachments], ensure_ascii=False)}",
         f"Исходный HTML условия:\n{record.condition_text}",
     ]
     if first_pass_draft is not None:
         prompt_lines.append(
-            "Перепроверь математическую/физическую строгость решения, критериев оценивания и ответа "
+            "Перепроверь строгость решения, критериев оценивания и ответа "
             f"для черновика:\n{first_pass_draft.model_dump_json()}"
         )
     text_prompt = "\n".join(prompt_lines)
@@ -164,25 +179,37 @@ async def _call_chat_completion(
         "model": model,
         "temperature": 0.1,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": build_system_prompt(source_record.subject_slug)},
             {"role": "user", "content": user_content},
         ],
     }
+    if config.llm_disable_thinking:
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     response: httpx.Response | None = None
     for attempt in range(3):
         response = await client.post(endpoint, headers=headers, json=payload)
-        if response.status_code in (502, 503, 504) and attempt < 2:
-            await asyncio.sleep(1.5 * (attempt + 1))
+        if response.status_code in (429, 502, 503, 504) and attempt < 2:
+            retry_after_raw = response.headers.get("Retry-After")
+            wait_sec = 1.5 * (attempt + 1)
+            if retry_after_raw is not None:
+                try:
+                    wait_sec = max(0.0, min(float(retry_after_raw), 30.0))
+                except ValueError:
+                    pass
+            if wait_sec > 0:
+                await asyncio.sleep(wait_sec)
             continue
         response.raise_for_status()
         break
     assert response is not None
     data = response.json()
-    raw_content: str = data["choices"][0]["message"]["content"]
+    raw_content_opt: Any = data["choices"][0]["message"].get("content")
+    if not isinstance(raw_content_opt, str) or not raw_content_opt.strip():
+        raise ValueError(f"Empty message content from model '{model}' for {source_record.fipi_id}")
+    raw_content: str = raw_content_opt
     cleaned_json = strip_reasoning_and_fences(raw_content)
     parsed_dict: dict[str, Any] = json.loads(cleaned_json)
 
-    # Guarantee source identity, KaTeX delimiters, and mirrored image paths cannot drift
     parsed_dict["fipi_id"] = source_record.fipi_id
     parsed_dict["subject_slug"] = source_record.subject_slug
     if isinstance(parsed_dict.get("condition_text"), str):
@@ -193,6 +220,8 @@ async def _call_chat_completion(
         parsed_dict["answer_unit"] = source_record.answer_unit
     if not parsed_dict.get("images") and source_record.images:
         parsed_dict["images"] = list(source_record.images)
+    if not parsed_dict.get("attachments") and source_record.attachments:
+        parsed_dict["attachments"] = [a.model_dump() for a in source_record.attachments]
     if not parsed_dict.get("kes_code") and source_record.kes_code:
         parsed_dict["kes_code"] = source_record.kes_code
     if not parsed_dict.get("topic_title") and source_record.topic_title:
@@ -248,13 +277,6 @@ async def label_tasks(
     skip_errors: bool = False,
     http_client: httpx.AsyncClient | None = None,
 ) -> list[LabeledTaskRecord]:
-    """
-    Auto-label raw FIPI tasks using 3-tier OpenAI-compatible model routing:
-      - Tasks with images -> config.llm_vision_model (with base64 image_url blocks)
-      - Text-only tasks   -> config.llm_model
-      - Optional --recheck-hard second pass -> config.llm_hard_model when part==2 or confidence<0.85
-    Enforces a strict max_tasks budget cap and persists a resumable JSONL checkpoint.
-    """
     if max_tasks < 1:
         raise ValueError("max_tasks must be >= 1 to enforce a strict token budget cap.")
     if concurrency < 1:

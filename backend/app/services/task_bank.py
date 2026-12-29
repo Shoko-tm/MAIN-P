@@ -19,6 +19,7 @@ from app.schemas.tasks import (
     MyVariantSummaryItem,
     RecentAttemptItem,
     ScoreHistoryPointOut,
+    TaskAttachmentItem,
     TaskBankItem,
     TaskCheckResponse,
     TaskListResponse,
@@ -39,6 +40,30 @@ def parse_images(images_json: str | None) -> list[str]:
         if isinstance(parsed, list):
             return [str(x) for x in parsed]
     except json.JSONDecodeError:
+        pass
+    return []
+
+
+def parse_attachments(attachments_json: str | None) -> list[TaskAttachmentItem]:
+    if not attachments_json:
+        return []
+    try:
+        parsed = json.loads(attachments_json)
+        if isinstance(parsed, list):
+            items: list[TaskAttachmentItem] = []
+            for entry in parsed:
+                if isinstance(entry, dict) and "name" in entry and "url" in entry:
+                    raw_size = entry.get("size_bytes")
+                    size_val = int(raw_size) if isinstance(raw_size, int) else None
+                    items.append(
+                        TaskAttachmentItem(
+                            name=str(entry["name"]),
+                            url=str(entry["url"]),
+                            size_bytes=size_val,
+                        )
+                    )
+            return items
+    except (json.JSONDecodeError, TypeError, ValueError):
         pass
     return []
 
@@ -106,6 +131,7 @@ def serialize_task_bank_item(
         difficulty=task.difficulty,
         condition_text=task.condition_text,
         images=parse_images(task.images_json),
+        attachments=parse_attachments(task.attachments_json),
         short_answer=task.short_answer,
         answer_unit=task.answer_unit,
         solution_text=task.solution_text,

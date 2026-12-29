@@ -6,10 +6,25 @@ from pydantic import BaseModel, Field
 
 from app.schemas.common import UtcDatetime
 
+AnswerTypeLiteral = Literal[
+    "number",
+    "seq_ordered",
+    "seq_unordered",
+    "text",
+    "multi_number",
+    "extended",
+]
+
 
 class GradingCriterionItem(BaseModel):
     score: int
     description: str
+
+
+class TaskAttachmentItem(BaseModel):
+    name: str
+    url: str
+    size_bytes: int | None = None
 
 
 class TopicBriefOut(BaseModel):
@@ -30,6 +45,7 @@ class TaskBankItem(BaseModel):
     difficulty: str
     condition_text: str
     images: list[str]
+    attachments: list[TaskAttachmentItem] = Field(default_factory=list)
     short_answer: str | None
     answer_unit: str | None = None
     solution_text: str | None
@@ -73,13 +89,14 @@ class AdminTaskCreateRequest(BaseModel):
     fipi_id: str = Field(min_length=1, max_length=64)
     subject_slug: str
     topic_id: int | None = None
-    kim_number: int = Field(ge=1, le=26)
+    kim_number: int = Field(ge=1, le=35)
     part: Literal[1, 2] | None = None
-    answer_type: Literal["number", "seq_ordered", "seq_unordered", "extended"] | None = None
-    max_primary_score: int | None = Field(default=None, ge=1, le=4)
+    answer_type: AnswerTypeLiteral | None = None
+    max_primary_score: int | None = Field(default=None, ge=1, le=25)
     difficulty: Literal["basic", "medium", "high"] = "basic"
     condition_text: str = Field(min_length=1)
     images: list[str] = Field(default_factory=list)
+    attachments: list[TaskAttachmentItem] = Field(default_factory=list)
     short_answer: str | None = None
     answer_unit: str | None = Field(default=None, max_length=32)
     solution_text: str | None = None
@@ -89,13 +106,14 @@ class AdminTaskCreateRequest(BaseModel):
 
 class AdminTaskUpdateRequest(BaseModel):
     topic_id: int | None = None
-    kim_number: int | None = Field(default=None, ge=1, le=26)
+    kim_number: int | None = Field(default=None, ge=1, le=35)
     part: Literal[1, 2] | None = None
-    answer_type: Literal["number", "seq_ordered", "seq_unordered", "extended"] | None = None
-    max_primary_score: int | None = Field(default=None, ge=1, le=4)
+    answer_type: AnswerTypeLiteral | None = None
+    max_primary_score: int | None = Field(default=None, ge=1, le=25)
     difficulty: Literal["basic", "medium", "high"] | None = None
     condition_text: str | None = None
     images: list[str] | None = None
+    attachments: list[TaskAttachmentItem] | None = None
     short_answer: str | None = None
     answer_unit: str | None = Field(default=None, max_length=32)
     solution_text: str | None = None

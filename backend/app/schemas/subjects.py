@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -17,6 +19,7 @@ class SubjectOut(BaseModel):
     total_kim_tasks: int
     max_primary_score: int
     default_duration_min: int
+    scale_type: Literal["test_100", "grade_5"] = "test_100"
     kim_structure: list[KimStructureItem]
     score_scale: dict[str, int]
 

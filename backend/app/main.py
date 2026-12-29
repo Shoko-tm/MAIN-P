@@ -6,9 +6,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine, text
+from starlette.responses import Response
+from starlette.types import Scope
 
 from app import models as _models  # noqa: F401
 from app.api.admin import router as admin_router
@@ -32,6 +35,16 @@ _STATIC_DIR = _BACKEND_DIR / "static"
 _FRONTEND_DIST_DIR = _BACKEND_DIR.parent / "frontend" / "dist"
 
 
+class ImmutableAssetsStaticFiles(StaticFiles):
+    """Serve Vite fingerprinted /assets/* bundles with long-lived immutable caching."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def _ensure_sqlite_schema_upgrades(target_engine: Engine | None = None) -> None:
     """Apply safe additive column migrations for existing SQLite databases."""
     active_engine = target_engine if target_engine is not None else engine
@@ -44,6 +57,10 @@ def _ensure_sqlite_schema_upgrades(target_engine: Engine | None = None) -> None:
         }
         if task_cols and "answer_unit" not in task_cols:
             conn.execute(text("ALTER TABLE tasks ADD COLUMN answer_unit VARCHAR(32)"))
+        if task_cols and "attachments_json" not in task_cols:
+            conn.execute(
+                text("ALTER TABLE tasks ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'")
+            )
 
         attempt_cols = {
             str(row[1])
@@ -80,8 +97,9 @@ def create_app(
     fastapi_app.state.settings = active_settings
 
     # Middleware execution order (outermost added last):
-    # SecurityHeaders -> RequestSizeLimit -> RateLimit -> CORS -> Router
+    # SecurityHeaders -> RequestSizeLimit -> RateLimit -> CORS -> GZip -> Router
     limiter = SlidingWindowRateLimiter()
+    fastapi_app.add_middleware(GZipMiddleware, minimum_size=500)
     fastapi_app.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.cors_origin_list,
@@ -120,7 +138,7 @@ def create_app(
         if assets_dir.is_dir():
             fastapi_app.mount(
                 "/assets",
-                StaticFiles(directory=str(assets_dir)),
+                ImmutableAssetsStaticFiles(directory=str(assets_dir)),
                 name="frontend_assets",
             )
 

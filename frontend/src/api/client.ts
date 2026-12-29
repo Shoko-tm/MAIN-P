@@ -149,7 +149,7 @@ export const api = {
 
   getMe: () => requestJson<User>('/api/v1/auth/me'),
 
-  getTasks: (params: TasksQueryParams) => {
+  getTasks: (params: TasksQueryParams, signal?: AbortSignal) => {
     const query = buildQuery({
       subject: params.subject,
       kim_numbers: params.kim_numbers && params.kim_numbers.length > 0 ? params.kim_numbers.join(',') : undefined,
@@ -160,7 +160,7 @@ export const api = {
       page: params.page ?? 1,
       page_size: params.page_size ?? 20,
     });
-    return requestJson<PaginatedTasksResponse>(`/api/v1/tasks${query}`);
+    return requestJson<PaginatedTasksResponse>(`/api/v1/tasks${query}`, { signal });
   },
 
   checkTask: (taskId: number, answer: string) =>

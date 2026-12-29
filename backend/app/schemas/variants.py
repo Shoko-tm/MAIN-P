@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import UtcDatetime
-from app.schemas.tasks import GradingCriterionItem, TaskBankItem
+from app.schemas.tasks import GradingCriterionItem, TaskAttachmentItem, TaskBankItem
 
 
 def _validate_answers_map(value: dict[str, str]) -> dict[str, str]:
@@ -35,8 +35,8 @@ class GeneratePreviewRequest(BaseModel):
     def validate_counts_by_kim(cls, value: dict[str, int] | None) -> dict[str, int] | None:
         if value is None:
             return None
-        if len(value) > 30:
-            raise ValueError("counts_by_kim не может содержать более 30 ключей")
+        if len(value) > 35:
+            raise ValueError("counts_by_kim не может содержать более 35 ключей")
         total = 0
         for key, count in value.items():
             if count < 0 or count > 10:
@@ -54,7 +54,7 @@ class GeneratePreviewResponse(BaseModel):
 
 class SwapTaskRequest(BaseModel):
     subject_slug: str
-    kim_number: int = Field(ge=1, le=26)
+    kim_number: int = Field(ge=1, le=35)
     exclude_task_ids: list[int] = Field(default_factory=list)
     prefer_unsolved: bool = True
 
@@ -90,6 +90,7 @@ class VariantExamTaskOut(BaseModel):
     difficulty: str
     condition_text: str
     images: list[str]
+    attachments: list[TaskAttachmentItem] = Field(default_factory=list)
     answer_unit: str | None = None
 
 
@@ -179,6 +180,7 @@ class AttemptItemResultOut(BaseModel):
     answer_type: str
     condition_text: str
     images: list[str]
+    attachments: list[TaskAttachmentItem] = Field(default_factory=list)
     user_answer: str
     match_status: str
     awarded_primary_score: int

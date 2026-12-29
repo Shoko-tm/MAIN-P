@@ -46,6 +46,7 @@ from app.services.grading import (
 from app.services.task_bank import (
     compute_duration_minutes,
     get_user_solve_map,
+    parse_attachments,
     parse_criteria,
     parse_images,
     serialize_task_bank_item,
@@ -314,6 +315,7 @@ def get_variant_sheet(
                 difficulty=t.difficulty,
                 condition_text=t.condition_text,
                 images=parse_images(t.images_json),
+                attachments=parse_attachments(t.attachments_json),
                 answer_unit=t.answer_unit,
             )
         )
@@ -494,6 +496,7 @@ def _build_attempt_result(attempt: Attempt) -> AttemptResult:
                 answer_type=t.answer_type,
                 condition_text=t.condition_text,
                 images=parse_images(t.images_json),
+                attachments=parse_attachments(t.attachments_json),
                 user_answer=ans.user_answer if ans is not None else "",
                 match_status=ans.match_status if ans is not None else "wrong",
                 awarded_primary_score=ans.awarded_primary_score if ans is not None else 0,

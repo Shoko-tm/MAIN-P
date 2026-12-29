@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.core.ege_specs import SUBJECT_SPECS
 from tools.fipi_pipeline.schemas import ImportSummary, LabeledTaskRecord, SubjectSlug
 
 DDL_STATEMENTS: tuple[str, ...] = (
@@ -43,6 +44,7 @@ DDL_STATEMENTS: tuple[str, ...] = (
         difficulty VARCHAR(20) NOT NULL,
         condition_text TEXT NOT NULL,
         images_json TEXT NOT NULL DEFAULT '[]',
+        attachments_json TEXT NOT NULL DEFAULT '[]',
         short_answer VARCHAR(255) NULL,
         answer_unit VARCHAR(32) NULL,
         solution_text TEXT NULL,
@@ -55,71 +57,17 @@ DDL_STATEMENTS: tuple[str, ...] = (
 
 
 def _default_subject_metadata(slug: SubjectSlug) -> dict[str, Any]:
-    if slug == "math_prof":
-        kim_structure = [
-            {"kim_number": n, "part": 1, "answer_type": "number", "max_primary_score": 1}
-            for n in range(1, 13)
-        ] + [
-            {
-                "kim_number": n,
-                "part": 2,
-                "answer_type": "extended",
-                "max_primary_score": 2 if n <= 16 else 4,
-            }
-            for n in range(13, 20)
-        ]
-        scale = {
-            "0": 0, "1": 6, "2": 11, "3": 17, "4": 22, "5": 27, "6": 34, "7": 40,
-            "8": 46, "9": 52, "10": 58, "11": 64, "12": 70, "13": 72, "14": 74,
-            "15": 76, "16": 78, "17": 80, "18": 82, "19": 84, "20": 86, "21": 88,
-            "22": 90, "23": 92, "24": 94, "25": 95, "26": 96, "27": 97, "28": 98,
-            "29": 99, "30": 100, "31": 100, "32": 100,
-        }
-        return {
-            "slug": "math_prof",
-            "title": "Профильная математика",
-            "total_kim_tasks": 19,
-            "max_primary_score": 32,
-            "default_duration_min": 235,
-            "kim_structure_json": json.dumps(kim_structure, ensure_ascii=False),
-            "score_scale_json": json.dumps(scale, ensure_ascii=False),
-        }
-
-    seq_unordered_nums = {5, 10, 15, 18}
-    seq_ordered_nums = {6, 9, 14, 17}
-    part2_scores = {21: 3, 22: 2, 23: 2, 24: 3, 25: 3, 26: 4}
-    phys_structure: list[dict[str, Any]] = []
-    for n in range(1, 21):
-        if n in seq_unordered_nums:
-            phys_structure.append(
-                {"kim_number": n, "part": 1, "answer_type": "seq_unordered", "max_primary_score": 2}
-            )
-        elif n in seq_ordered_nums:
-            phys_structure.append(
-                {"kim_number": n, "part": 1, "answer_type": "seq_ordered", "max_primary_score": 2}
-            )
-        else:
-            phys_structure.append(
-                {"kim_number": n, "part": 1, "answer_type": "number", "max_primary_score": 1}
-            )
-    for n in range(21, 27):
-        phys_structure.append(
-            {
-                "kim_number": n,
-                "part": 2,
-                "answer_type": "extended",
-                "max_primary_score": part2_scores[n],
-            }
-        )
-    phys_scale = {str(p): min(100, round(p * 100 / 45)) for p in range(46)}
+    spec = SUBJECT_SPECS[slug]
+    kim_structure = [slot.to_dict() for slot in spec.kim_structure]
+    scale = {str(k): v for k, v in spec.score_scale.items()}
     return {
-        "slug": "physics",
-        "title": "Физика",
-        "total_kim_tasks": 26,
-        "max_primary_score": 45,
-        "default_duration_min": 235,
-        "kim_structure_json": json.dumps(phys_structure, ensure_ascii=False),
-        "score_scale_json": json.dumps(phys_scale, ensure_ascii=False),
+        "slug": spec.slug,
+        "title": spec.title,
+        "total_kim_tasks": spec.total_kim_tasks,
+        "max_primary_score": spec.max_primary_score,
+        "default_duration_min": spec.default_duration_min,
+        "kim_structure_json": json.dumps(kim_structure, ensure_ascii=False),
+        "score_scale_json": json.dumps(scale, ensure_ascii=False),
     }
 
 
@@ -204,7 +152,6 @@ def _upsert_topic(
     assert cur.lastrowid is not None
     new_topic_id = int(cur.lastrowid)
 
-    # Link any previously inserted orphan children whose prefix matches this parent kes_code
     orphan_children = conn.execute(
         "SELECT id, kes_code FROM topics WHERE subject_id = ? AND parent_id IS NULL AND id != ?",
         (subject_id, new_topic_id),
@@ -227,10 +174,7 @@ def import_labeled_jsonl(
     db_path: Path | str,
     verify_above_confidence: float | None = None,
 ) -> ImportSummary:
-    """
-    Idempotently upsert topics and tasks from a labeled JSONL file into SQLite
-    matching Spec 01 DDL without tight coupling to app/ internal modules.
-    """
+    """Idempotently upsert topics and tasks from a labeled JSONL file into SQLite."""
     if not labeled_jsonl_path.exists():
         raise FileNotFoundError(f"Labeled JSONL file not found: {labeled_jsonl_path}")
 
@@ -254,6 +198,8 @@ def import_labeled_jsonl(
         task_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
         if task_cols and "answer_unit" not in task_cols:
             conn.execute("ALTER TABLE tasks ADD COLUMN answer_unit VARCHAR(32)")
+        if task_cols and "attachments_json" not in task_cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'")
 
         seen_topics: set[tuple[int, str]] = set()
         for record in records:
@@ -272,6 +218,10 @@ def import_labeled_jsonl(
             target_status = "verified" if is_auto_verified else "draft"
 
             images_json = json.dumps(record.images, ensure_ascii=False)
+            attachments_json = json.dumps(
+                [a.model_dump() for a in record.attachments],
+                ensure_ascii=False,
+            )
             criteria_json = json.dumps(
                 [c.model_dump() for c in record.grading_criteria],
                 ensure_ascii=False,
@@ -288,9 +238,9 @@ def import_labeled_jsonl(
                     INSERT INTO tasks (
                         fipi_id, subject_id, topic_id, kim_number, part,
                         answer_type, max_primary_score, difficulty, condition_text,
-                        images_json, short_answer, answer_unit, solution_text,
+                        images_json, attachments_json, short_answer, answer_unit, solution_text,
                         grading_criteria_json, status, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         record.fipi_id,
@@ -303,6 +253,7 @@ def import_labeled_jsonl(
                         record.difficulty,
                         record.condition_text,
                         images_json,
+                        attachments_json,
                         record.short_answer,
                         record.answer_unit,
                         record.solution_text,
@@ -332,6 +283,7 @@ def import_labeled_jsonl(
                         difficulty = ?,
                         condition_text = ?,
                         images_json = ?,
+                        attachments_json = ?,
                         short_answer = ?,
                         answer_unit = COALESCE(?, answer_unit),
                         solution_text = ?,
@@ -349,6 +301,7 @@ def import_labeled_jsonl(
                         record.difficulty,
                         record.condition_text,
                         images_json,
+                        attachments_json,
                         record.short_answer,
                         record.answer_unit,
                         record.solution_text,

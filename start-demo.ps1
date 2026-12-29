@@ -12,7 +12,9 @@ and exposes a public HTTPS link via Cloudflare Tunnel for classroom QR sharing.
 param(
     [int]$Port = 8000,
     [switch]$Offline,
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [ValidateSet("auto", "quic", "http2")]
+    [string]$Protocol = "auto"
 )
 
 $ErrorActionPreference = "Stop"
@@ -74,7 +76,13 @@ if ($ExistingListener) {
 }
 
 $LanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } |
+    Where-Object {
+        $_.IPAddress -notlike "127.*" -and
+        $_.IPAddress -notlike "169.254.*" -and
+        $_.IPAddress -notlike "198.18.*" -and
+        $_.PrefixOrigin -ne "WellKnown" -and
+        $_.InterfaceAlias -notmatch "Radmin|Hamachi|Tailscale|ZeroTier|WireGuard|OpenVPN|tun|TAP|WSL|Hyper-V|vEthernet|VMware|VirtualBox|Loopback"
+    } |
     Select-Object -First 1 -ExpandProperty IPAddress)
 
 Write-Host ""
@@ -122,13 +130,13 @@ try {
         }
 
         Write-Host ""
-        Write-Host "[3/3] Opening public HTTPS Cloudflare Tunnel..." -ForegroundColor Cyan
+        Write-Host "[3/3] Opening public HTTPS Cloudflare Tunnel (protocol: $Protocol)..." -ForegroundColor Cyan
         Write-Host "TIP: Open the https://*.trycloudflare.com link below in your browser so" -ForegroundColor Yellow
         Write-Host "     Variant QR codes automatically use the public HTTPS URL!" -ForegroundColor Yellow
         Write-Host "     Press Ctrl+C to stop the tunnel and server." -ForegroundColor DarkGray
         Write-Host ""
 
-        & $Cloudflared tunnel --url "http://127.0.0.1:$Port" --no-autoupdate
+        & $Cloudflared tunnel --url "http://127.0.0.1:$Port" --protocol $Protocol --no-autoupdate
     }
 } finally {
     if ($StartedServer -and -not $StartedServer.HasExited) {

@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Plus, XCircle, AlertTriangle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  XCircle,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { useVariantCart } from '../context/VariantCartContext';
 import type { TaskBankItem, TaskCheckResponse } from '../types/api';
@@ -10,7 +18,9 @@ import {
   getSubjectTheme,
   pluralizePoints,
 } from '../utils/egeLabels';
+import { getAnswerPlaceholder } from '../utils/subjectMeta';
 import { MathContent } from './MathContent';
+import { TaskAttachmentsBar } from './TaskAttachmentsBar';
 
 export interface TaskCardProps {
   task: TaskBankItem;
@@ -27,6 +37,8 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
   const [checkResult, setCheckResult] = useState<TaskCheckResponse | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [showSolution, setShowSolution] = useState(false);
+  const isLongText = task.condition_text.length > 650;
+  const [textExpanded, setTextExpanded] = useState(!isLongText);
 
   const handleCheck = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,62 +65,70 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
     : task.user_solve_status;
 
   return (
-    <article className="task-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+    <article
+      data-subject={task.subject_slug}
+      className="task-card rounded-bento border border-outline-variant/60 bg-surface-lowest p-5 shadow-bento transition-shadow hover:shadow-float sm:p-6"
+    >
       {/* Header metadata */}
-      <div className="mb-4 flex flex-col gap-2 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+      <div className="mb-4 flex flex-col gap-2.5 border-b border-outline-variant/40 pb-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <span className={`inline-flex shrink-0 items-center rounded-lg px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 font-display text-xs font-extrabold ${theme.badge}`}
+          >
             Задание №{task.kim_number}
           </span>
-          <span className="inline-flex shrink-0 items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-surface-container px-2.5 py-1 text-xs font-medium text-ink-secondary">
             Часть {task.part} • {pluralizePoints(task.max_primary_score)}
           </span>
           <span
-            className={`inline-flex shrink-0 items-center rounded-lg border px-2.5 py-0.5 text-xs font-medium ${DIFFICULTY_BADGE_CLASSES[task.difficulty]}`}
+            className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${DIFFICULTY_BADGE_CLASSES[task.difficulty]}`}
           >
             {DIFFICULTY_LABELS[task.difficulty]}
           </span>
           {task.topic && (
             <span
-              className="inline-flex max-w-full items-center truncate rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-600 sm:max-w-md"
+              className="max-w-full break-words rounded-full bg-surface-low px-3 py-1 text-xs text-ink-secondary"
               title={`Контролируемый элемент содержания (кодификатор ФИПИ): ${task.topic.kes_code} — ${task.topic.title}`}
             >
-              КЭС {task.topic.kes_code} — {task.topic.title}
+              <span className="font-mono font-semibold">КЭС {task.topic.kes_code}</span> — {task.topic.title}
             </span>
           )}
           {effectiveSolveStatus === 'solved' && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Решено
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Решено
             </span>
           )}
           {effectiveSolveStatus === 'wrong' && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-              <XCircle className="h-3.5 w-3.5" /> Была ошибка
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-xs font-semibold text-rose-800 dark:text-rose-200">
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Была ошибка
             </span>
           )}
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          <span className="font-mono text-xs text-slate-400" title="Официальный идентификатор ФИПИ">
+          <span
+            className="font-mono text-xs text-ink-muted"
+            title="Официальный идентификатор ФИПИ"
+          >
             {task.fipi_id}
           </span>
           <button
             type="button"
             onClick={() => toggleTask(task)}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
               inCart
-                ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700'
+                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-200'
+                : 'border border-outline-variant bg-surface-low text-ink-primary hover:border-brand hover:bg-brand-container/60 hover:text-brand-on-container'
             }`}
           >
             {inCart ? (
               <>
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>В варианте</span>
               </>
             ) : (
               <>
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>В вариант</span>
               </>
             )}
@@ -117,7 +137,28 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
       </div>
 
       {/* Condition */}
-      <MathContent content={task.condition_text} images={task.images} className="mb-4 text-[15px]" />
+      <div className={!textExpanded ? 'relative max-h-48 overflow-hidden' : undefined}>
+        <MathContent content={task.condition_text} images={task.images} className="mb-4 text-[15px]" />
+        {!textExpanded && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-surface-lowest to-transparent" />
+        )}
+      </div>
+      {isLongText && (
+        <button
+          type="button"
+          onClick={() => setTextExpanded((prev) => !prev)}
+          className="mb-4 inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline"
+        >
+          <span>{textExpanded ? 'Свернуть текст' : 'Развернуть полный текст'}</span>
+          {textExpanded ? (
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+      )}
+
+      <TaskAttachmentsBar attachments={task.attachments} />
 
       {/* Inline Part 1 check + Solution Spoiler toggle */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -127,14 +168,14 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
               type="text"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              placeholder="Введите ответ..."
+              placeholder={getAnswerPlaceholder(task.answer_type)}
               aria-label={`Ответ к задаче ${task.fipi_id}`}
-              className="w-48 rounded-xl border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              className="w-56 rounded-full border border-outline-variant bg-surface-low px-4 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-brand focus:outline-none"
             />
             {task.answer_unit && (
               <span
                 data-testid="answer-unit"
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-sm font-semibold text-slate-700"
+                className="inline-flex min-h-[44px] items-center rounded-full border border-outline-variant/70 bg-surface-container px-3.5 py-1.5 text-sm font-semibold text-ink-secondary"
                 title="Единица измерения ответа"
               >
                 {task.answer_unit}
@@ -143,13 +184,14 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
             <button
               type="submit"
               disabled={checking || !answer.trim()}
-              className={`rounded-xl px-4 py-1.5 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50 ${theme.accentBg} ${theme.accentHover}`}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full px-5 py-2 text-sm font-bold shadow-sm transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              style={{ background: 'var(--subject-color)', color: 'var(--subject-on-color)' }}
             >
               {checking ? 'Проверка...' : 'Проверить'}
             </button>
           </form>
         ) : (
-          <div className="text-xs text-slate-500">
+          <div className="text-xs font-medium text-ink-muted">
             Задание с развёрнутым ответом — сверьте решение с критериями ФИПИ
           </div>
         )}
@@ -157,34 +199,41 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
         <button
           type="button"
           onClick={() => setShowSolution((prev) => !prev)}
-          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-outline-variant bg-surface-low px-4 py-2 text-xs font-bold text-ink-secondary transition-colors hover:bg-surface-high hover:text-ink-primary"
         >
           <span>{showSolution ? 'Скрыть ответ и решение' : 'Показать ответ и решение'}</span>
-          {showSolution ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          {showSolution ? (
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
         </button>
       </div>
 
       {/* Instant Answer Check Feedback */}
       {checkError && (
-        <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700">
+        <div
+          className="mt-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
+          role="alert"
+        >
           {checkError}
         </div>
       )}
 
       {checkResult && (
         <div
-          className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-sm ${
+          className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm ${
             checkResult.match_status === 'correct'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-900 dark:text-emerald-200'
               : checkResult.match_status === 'partial'
-                ? 'border-amber-200 bg-amber-50 text-amber-900'
-                : 'border-rose-200 bg-rose-50 text-rose-800'
+                ? 'border-amber-500/30 bg-amber-500/12 text-amber-900 dark:text-amber-200'
+                : 'border-rose-500/30 bg-rose-500/12 text-rose-900 dark:text-rose-200'
           }`}
         >
-          <div className="flex items-center gap-2 font-semibold">
+          <div className="flex items-center gap-2 font-bold">
             {checkResult.match_status === 'correct' && (
               <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
                 <span>
                   Верно ({checkResult.awarded_primary_score} из {checkResult.max_primary_score})
                 </span>
@@ -192,7 +241,7 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
             )}
             {checkResult.match_status === 'partial' && (
               <>
-                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />
                 <span>
                   Частично верно ({checkResult.awarded_primary_score} из {checkResult.max_primary_score})
                 </span>
@@ -200,10 +249,8 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
             )}
             {checkResult.match_status !== 'correct' && checkResult.match_status !== 'partial' && (
               <>
-                <XCircle className="h-4 w-4 text-rose-600" />
-                <span>
-                  Неверно (0 из {checkResult.max_primary_score})
-                </span>
+                <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-300" aria-hidden="true" />
+                <span>Неверно (0 из {checkResult.max_primary_score})</span>
               </>
             )}
           </div>
@@ -217,15 +264,15 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
 
       {/* Spoiler: Official Answer, Step-by-Step Solution & Part 2 Criteria */}
       {showSolution && (
-        <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/90 p-4">
+        <div className="mt-4 space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-low p-4">
           {(checkResult?.correct_answer ?? task.short_answer) && (
-            <div className="text-sm font-medium text-slate-800">
+            <div className="text-sm font-semibold text-ink-primary">
               Ответ:{' '}
-              <span className="rounded bg-white px-2 py-0.5 font-mono font-bold text-blue-700 shadow-sm">
+              <span className="rounded-lg bg-surface-lowest px-2.5 py-0.5 font-mono font-bold text-brand shadow-sm">
                 {checkResult?.correct_answer ?? task.short_answer}
               </span>
               {task.answer_unit && (
-                <span className="ml-1.5 text-sm font-semibold text-slate-700">
+                <span className="ml-1.5 text-sm font-semibold text-ink-secondary">
                   {task.answer_unit}
                 </span>
               )}
@@ -234,36 +281,38 @@ export function TaskCard({ task, onSolvedUpdate }: TaskCardProps) {
 
           {(checkResult?.solution_text ?? task.solution_text) ? (
             <div>
-              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">Решение</div>
+              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-ink-muted">Решение</div>
               <MathContent
                 content={(checkResult?.solution_text ?? task.solution_text) || ''}
                 className="text-sm"
               />
             </div>
           ) : (
-            <div className="text-xs text-slate-500">Подробное решение пока не добавлено.</div>
+            <div className="text-xs text-ink-muted">Подробное решение пока не добавлено.</div>
           )}
 
           {task.grading_criteria && task.grading_criteria.length > 0 && (
             <div className="pt-2">
-              <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <div className="mb-1.5 text-xs font-bold uppercase tracking-wider text-ink-muted">
                 Критерии оценивания ФИПИ
               </div>
-              <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <div className="overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface-lowest">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-600">
+                  <thead className="bg-surface-container text-ink-secondary">
                     <tr>
                       <th className="px-3 py-2">Содержание критерия</th>
                       <th className="w-20 px-3 py-2 text-center">Баллы</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-outline-variant/40">
                     {task.grading_criteria.map((c, idx) => (
                       <tr key={idx}>
                         <td className="px-3 py-2">
                           <MathContent content={c.description} />
                         </td>
-                        <td className="px-3 py-2 text-center font-bold text-slate-800">{c.score}</td>
+                        <td className="px-3 py-2 text-center font-display font-bold text-ink-primary">
+                          {c.score}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

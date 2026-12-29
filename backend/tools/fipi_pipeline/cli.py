@@ -10,7 +10,7 @@ from typing import cast
 
 from tools.fipi_pipeline.importer import import_labeled_jsonl, resolve_sqlite_path
 from tools.fipi_pipeline.labeler import label_tasks
-from tools.fipi_pipeline.schemas import LabelerConfig, SubjectSlug
+from tools.fipi_pipeline.schemas import SUBJECT_SLUGS, LabelerConfig, SubjectSlug
 from tools.fipi_pipeline.scraper import scrape_fipi_tasks
 
 
@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scrape_p.add_argument(
         "--subject",
-        choices=("math_prof", "physics"),
+        choices=SUBJECT_SLUGS,
         required=True,
         help="Target EGE subject slug.",
     )
@@ -79,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     label_p.add_argument(
         "--subject",
-        choices=("math_prof", "physics"),
+        choices=SUBJECT_SLUGS,
         required=True,
         help="Target EGE subject slug.",
     )
@@ -143,7 +143,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     import_p.add_argument(
         "--subject",
-        choices=("math_prof", "physics"),
+        choices=SUBJECT_SLUGS,
         default=None,
         help="Subject slug if --labeled-in is omitted (resolves data/labeled/<subject>_labeled.jsonl).",
     )
@@ -184,8 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
 def _run_status(data_dir: Path, db_path_str: str) -> int:
     db_file = resolve_sqlite_path(db_path_str)
     db_counts: dict[str, dict[str, int]] = {
-        "math_prof": {"draft": 0, "verified": 0},
-        "physics": {"draft": 0, "verified": 0},
+        slug: {"draft": 0, "verified": 0} for slug in SUBJECT_SLUGS
     }
     if db_file.exists():
         with sqlite3.connect(db_file) as conn:
@@ -209,7 +208,7 @@ def _run_status(data_dir: Path, db_path_str: str) -> int:
                         db_counts[str(slug)][str(status)] = int(count)
 
     print("FIPI Pipeline Status:")
-    for slug in ("math_prof", "physics"):
+    for slug in SUBJECT_SLUGS:
         raw_count = _count_jsonl_lines(data_dir / "raw" / f"{slug}_raw.jsonl")
         labeled_count = _count_jsonl_lines(data_dir / "labeled" / f"{slug}_labeled.jsonl")
         draft_cnt = db_counts[slug]["draft"]

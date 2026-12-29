@@ -9,9 +9,20 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.ege_specs import SUBJECT_SPECS, SubjectSpec
 from app.core.security import hash_password
+from app.core.seed_tasks_informatics import INFORMATICS_TASKS_SEED, INFORMATICS_TOPICS_SEED
 from app.core.seed_tasks_math import MATH_TASKS_SEED, MATH_TOPICS_SEED
+from app.core.seed_tasks_math_base import MATH_BASE_TASKS_SEED, MATH_BASE_TOPICS_SEED
 from app.core.seed_tasks_physics import PHYSICS_TASKS_SEED, PHYSICS_TOPICS_SEED
+from app.core.seed_tasks_russian import RUSSIAN_TASKS_SEED, RUSSIAN_TOPICS_SEED
 from app.models import Subject, Task, Topic, User
+
+SUBJECT_SEEDS: dict[str, tuple[list[dict[str, str | None]], list[dict[str, Any]]]] = {
+    "math_prof": (MATH_TOPICS_SEED, MATH_TASKS_SEED),
+    "physics": (PHYSICS_TOPICS_SEED, PHYSICS_TASKS_SEED),
+    "math_base": (MATH_BASE_TOPICS_SEED, MATH_BASE_TASKS_SEED),
+    "russian": (RUSSIAN_TOPICS_SEED, RUSSIAN_TASKS_SEED),
+    "informatics": (INFORMATICS_TOPICS_SEED, INFORMATICS_TASKS_SEED),
+}
 
 
 def _upsert_subject(db: Session, spec: SubjectSpec) -> Subject:
@@ -96,6 +107,7 @@ def _seed_tasks_for_subject(
         topic_id = topic_ids_by_kes.get(kes_code)
         criteria = raw.get("grading_criteria", [])
         images = raw.get("images", [])
+        attachments = raw.get("attachments", [])
 
         task = Task(
             fipi_id=fipi_id,
@@ -108,6 +120,7 @@ def _seed_tasks_for_subject(
             difficulty=str(raw.get("difficulty", "basic")),
             condition_text=str(raw["condition_text"]),
             images_json=json.dumps(images, ensure_ascii=False),
+            attachments_json=json.dumps(attachments, ensure_ascii=False),
             short_answer=raw.get("short_answer"),
             solution_text=raw.get("solution_text"),
             grading_criteria_json=json.dumps(criteria, ensure_ascii=False),
@@ -140,14 +153,10 @@ def _seed_admin_user(db: Session) -> None:
 def seed_database(db: Session) -> None:
     _seed_admin_user(db)
 
-    math_spec = SUBJECT_SPECS["math_prof"]
-    math_subj = _upsert_subject(db, math_spec)
-    math_topics = _seed_topics_for_subject(db, math_subj.id, MATH_TOPICS_SEED)
-    _seed_tasks_for_subject(db, math_subj, math_spec, math_topics, MATH_TASKS_SEED)
-
-    phys_spec = SUBJECT_SPECS["physics"]
-    phys_subj = _upsert_subject(db, phys_spec)
-    phys_topics = _seed_topics_for_subject(db, phys_subj.id, PHYSICS_TOPICS_SEED)
-    _seed_tasks_for_subject(db, phys_subj, phys_spec, phys_topics, PHYSICS_TASKS_SEED)
+    for slug, spec in SUBJECT_SPECS.items():
+        subj = _upsert_subject(db, spec)
+        topic_defs, task_defs = SUBJECT_SEEDS.get(slug, ([], []))
+        topics_map = _seed_topics_for_subject(db, subj.id, topic_defs)
+        _seed_tasks_for_subject(db, subj, spec, topics_map, task_defs)
 
     db.commit()

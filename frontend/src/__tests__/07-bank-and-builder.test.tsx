@@ -224,6 +224,37 @@ describe('Module 07: FIPI Task Bank (/bank) and Variant Builder (/builder)', () 
     });
   });
 
+  it('AC-12.2: collapsible filters and removable numbers', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(['/bank']);
+    const toggle = await screen.findByRole('button', { name: 'Фильтры' });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByRole('button', { name: '№1' }));
+    await user.click(screen.getByRole('button', { name: 'Снять №1' }));
+    expect(screen.getByRole('button', { name: '№1' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('AC-12.2: batches search keystrokes', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(['/bank']);
+    await user.type(await screen.findByPlaceholderText(/Поиск|ФИПИ/i), 'abc');
+    await waitFor(() => expect(fetchCalls.some(c => c.url.includes('q=abc'))).toBe(true));
+    expect(fetchCalls.filter(c => c.url.includes('q='))).toHaveLength(1);
+  });
+
+  it('AC-12.3: quick plan with adjustable counts', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(['/builder']);
+    await user.click(await screen.findByRole('button', { name: /Быстрая тренировка/ }));
+    expect(screen.getByRole('button', { name: /Подобрать задачи .5./ })).toBeEnabled();
+    expect(screen.getByLabelText('Состав варианта')).toHaveTextContent('№5');
+    expect(screen.queryByText(/Опубликовать вариант/)).toBeNull();
+    await user.click(screen.getByText('Настроить номера'));
+    await user.click(screen.getByLabelText('Увеличить №1'));
+    expect(screen.getByRole('button', { name: /Подобрать задачи .6./ })).toBeEnabled();
+  });
+
   it('AC-07.2: switches subjects, applies KIM/difficulty/search filters, shows total count, and resets filters', async () => {
     const user = userEvent.setup();
     renderWithRouter(['/bank']);

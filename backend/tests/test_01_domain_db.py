@@ -82,7 +82,13 @@ def test_ac02_idempotent_seed_coverage(db_session: Session) -> None:
     subjects = {
         s.slug: s for s in db_session.scalars(select(Subject)).all()
     }
-    assert set(subjects.keys()) == {"math_prof", "physics"}
+    assert set(subjects.keys()) == {
+        "math_prof",
+        "physics",
+        "math_base",
+        "russian",
+        "informatics",
+    }
     assert subjects["math_prof"].total_kim_tasks == 19
     assert subjects["math_prof"].max_primary_score == 32
     assert subjects["physics"].total_kim_tasks == 26
@@ -132,9 +138,15 @@ def test_ac03_get_subjects_endpoint(client: TestClient) -> None:
     resp = client.get("/api/v1/subjects")
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) == 2
+    assert len(data) == 5
     by_slug = {item["slug"]: item for item in data}
-    assert set(by_slug.keys()) == {"math_prof", "physics"}
+    assert set(by_slug.keys()) == {
+        "math_prof",
+        "physics",
+        "math_base",
+        "russian",
+        "informatics",
+    }
 
     math_item = by_slug["math_prof"]
     assert math_item["title"] == "Профильная математика"

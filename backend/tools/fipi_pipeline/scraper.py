@@ -3,21 +3,29 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import struct
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from tools.fipi_pipeline.schemas import ScrapedTaskRecord, ScrapeResult, SubjectSlug
+from app.core.ege_specs import SUBJECT_SPECS
+from tools.fipi_pipeline.schemas import (
+    ScrapedTaskRecord,
+    ScrapeResult,
+    SubjectSlug,
+    TaskAttachmentRecord,
+)
 
 logger = logging.getLogger(__name__)
 
-FIPI_PROJECT_IDS: dict[SubjectSlug, str] = {
-    "math_prof": "AC437B34557F88EA4115D2F374B0A07B",
-    "physics": "BA1F39653304A5B041B656915DC36B38",
+FIPI_PROJECT_IDS: dict[str, str] = {
+    slug: spec.fipi_project_id
+    for slug, spec in SUBJECT_SPECS.items()
+    if spec.fipi_project_id
 }
 
 ANTIBOT_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -34,6 +42,10 @@ FIPI_ID_PATTERN = re.compile(r"(?:Номер|ID|ФИПИ)[:\s#]*([0-9A-Za-zА-Я
 QBLOCK_ID_RE = re.compile(r"^q([0-9A-Za-z_-]{4,32})$")
 SHOW_PICTURE_RE = re.compile(r"ShowPicture\w*\(\s*['\"]([^'\"]+)['\"]", re.IGNORECASE)
 SAFE_FILENAME_RE = re.compile(r"[^0-9A-Za-z._-]+")
+
+ATTACHMENT_EXTENSIONS: frozenset[str] = frozenset(
+    {".zip", ".ods", ".xlsx", ".xls", ".odt", ".docx", ".doc", ".txt", ".csv", ".pdf"}
+)
 
 PageFetcher = Callable[[SubjectSlug, int], Awaitable[tuple[int, str]]]
 
@@ -66,6 +78,50 @@ class ParsedTaskBlock:
     topic_title: str
     condition_tag: Tag
     answer_unit: str | None = None
+    attachment_refs: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _is_attachment_path(raw_path: str) -> bool:
+    ext = Path(urlparse(raw_path).path).suffix.lower()
+    return ext in ATTACHMENT_EXTENSIONS
+
+
+def _is_small_square_icon(data: bytes) -> bool:
+    """Detect tiny FIPI decorative download-arrow icons (e.g. 49x43 PNG/GIF)."""
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", data[16:24])
+        return 0 < w <= 64 and 0 < h <= 64 and abs(w - h) <= 16
+    if len(data) >= 10 and data[:6] in (b"GIF87a", b"GIF89a"):
+        w, h = struct.unpack("<HH", data[6:10])
+        return 0 < w <= 64 and 0 < h <= 64 and abs(w - h) <= 16
+    return False
+
+
+def _append_distractor_options(block: Tag, condition_tag: Tag, soup: BeautifulSoup) -> None:
+    """Append numbered answer choices from FIPI table.distractors-table into condition_tag."""
+    if condition_tag is block:
+        return
+    distractor_table = block.select_one("table.distractors-table")
+    if not isinstance(distractor_table, Tag):
+        return
+    existing_text = condition_tag.get_text(" ", strip=True)
+    if re.search(r"(?:^|\s)1\)\s+\S", existing_text):
+        return
+    rows = distractor_table.select("tr")
+    options: list[str] = []
+    for row in rows:
+        tds = row.find_all("td", recursive=False)
+        if len(tds) >= 3:
+            num_txt = re.sub(r"\s+", " ", tds[1].get_text(" ", strip=True)).strip()
+            body_html = tds[2].get_text(" ", strip=True)
+            if num_txt and body_html:
+                options.append(f"{num_txt} {body_html}")
+    if not options:
+        return
+    for opt in options:
+        p_tag = soup.new_tag("p")
+        p_tag.string = opt
+        condition_tag.append(p_tag)
 
 
 def _extract_fipi_id(block: Tag) -> str | None:
@@ -107,7 +163,6 @@ def _extract_kes_and_topic(block: Tag) -> tuple[str, str]:
             if match:
                 return match.group(1).strip(), match.group(2).strip()
 
-    # Real ege.fipi.ru/bank/questions.php wraps div.task-info-content inside following div#i<id>
     next_info: Tag | None = None
     for sib in block.find_next_siblings():
         if not isinstance(sib, Tag):
@@ -138,17 +193,46 @@ def _extract_kes_and_topic(block: Tag) -> tuple[str, str]:
     return "", ""
 
 
-def _materialize_show_picture_scripts(condition_tag: Tag, soup: BeautifulSoup) -> None:
-    """Convert FIPI inline ShowPictureQ('docs/...') scripts into plain <img> tags."""
+def _materialize_show_picture_scripts(
+    condition_tag: Tag,
+    soup: BeautifulSoup,
+) -> list[tuple[str, str]]:
+    """
+    Convert FIPI inline ShowPictureQ('docs/...') scripts into plain <img> tags for images,
+    or extract non-image attachment paths (.zip, .ods, .txt, etc.) for offline mirroring.
+    """
+    attachment_refs: list[tuple[str, str]] = []
     for script_tag in list(condition_tag.find_all("script")):
         script_text = script_tag.string or script_tag.get_text() or ""
         matches = SHOW_PICTURE_RE.findall(script_text)
         if not matches:
             continue
-        replacement_tags = [soup.new_tag("img", src=pic_path.strip()) for pic_path in matches]
-        for img_tag in replacement_tags:
-            script_tag.insert_before(img_tag)
+        for raw_path in matches:
+            cleaned = raw_path.strip()
+            if _is_attachment_path(cleaned):
+                filename = Path(urlparse(cleaned).path).name or "attachment"
+                attachment_refs.append((cleaned, filename))
+            else:
+                img_tag = soup.new_tag("img", src=cleaned)
+                script_tag.insert_before(img_tag)
         script_tag.decompose()
+    return attachment_refs
+
+
+def _extract_anchor_attachments(condition_tag: Tag) -> list[tuple[str, str]]:
+    """Extract downloadable file links from <a href="..."> inside condition HTML."""
+    refs: list[tuple[str, str]] = []
+    for a_tag in list(condition_tag.find_all("a", href=True)):
+        if not isinstance(a_tag, Tag):
+            continue
+        href = a_tag.get("href")
+        if not isinstance(href, str) or not href.strip():
+            continue
+        cleaned = href.strip()
+        if _is_attachment_path(cleaned):
+            display_name = Path(urlparse(cleaned).path).name or a_tag.get_text(strip=True) or "file"
+            refs.append((cleaned, display_name))
+    return refs
 
 
 def _extract_answer_unit(block: Tag) -> str | None:
@@ -161,7 +245,6 @@ def _extract_answer_unit(block: Tag) -> str | None:
     raw_text = re.sub(r"\s+", " ", sub.get_text(" ", strip=True)).strip()
     if not raw_text or len(raw_text) > 16:
         return None
-    # Skip matching tables like "А Б 1 2 3 4 1 2 3 4"
     if re.search(r"\d\s+\d", raw_text) or raw_text.count(" ") >= 2:
         return None
     return raw_text
@@ -184,7 +267,25 @@ def parse_fipi_html_blocks(html: str) -> list[ParsedTaskBlock]:
         answer_unit = _extract_answer_unit(block)
         cond_node = block.select_one(".qtext, .task-text, .condition-body, td.cell_0")
         target_tag = cond_node if isinstance(cond_node, Tag) else block
-        _materialize_show_picture_scripts(target_tag, soup)
+        script_attachments = _materialize_show_picture_scripts(target_tag, soup)
+        if target_tag is not block:
+            for extra_script in list(block.find_all("script")):
+                extra_text = extra_script.string or extra_script.get_text() or ""
+                for raw_path in SHOW_PICTURE_RE.findall(extra_text):
+                    cleaned = raw_path.strip()
+                    if _is_attachment_path(cleaned):
+                        filename = Path(urlparse(cleaned).path).name or "attachment"
+                        script_attachments.append((cleaned, filename))
+        _append_distractor_options(block, target_tag, soup)
+        anchor_attachments = _extract_anchor_attachments(target_tag)
+
+        seen_hrefs: set[str] = set()
+        combined_attachments: list[tuple[str, str]] = []
+        for raw_href, name in script_attachments + anchor_attachments:
+            if raw_href not in seen_hrefs:
+                seen_hrefs.add(raw_href)
+                combined_attachments.append((raw_href, name))
+
         parsed.append(
             ParsedTaskBlock(
                 fipi_id=fipi_id,
@@ -192,6 +293,7 @@ def parse_fipi_html_blocks(html: str) -> list[ParsedTaskBlock]:
                 topic_title=topic_title,
                 condition_tag=target_tag,
                 answer_unit=answer_unit,
+                attachment_refs=combined_attachments,
             )
         )
     return parsed
@@ -232,6 +334,13 @@ def _build_local_image_filename(fipi_id: str, index: int, remote_url: str, conte
     return f"{safe_id}_{index}{ext}"
 
 
+def _build_local_attachment_filename(fipi_id: str, index: int, remote_url: str) -> str:
+    parsed_path = Path(urlparse(remote_url).path)
+    ext = parsed_path.suffix.lower() or ".bin"
+    safe_id = SAFE_FILENAME_RE.sub("_", fipi_id).strip("_") or "task"
+    return f"{safe_id}_{index}{ext}"
+
+
 async def fetch_pages_with_playwright(
     subject_slug: SubjectSlug,
     max_pages: int,
@@ -257,7 +366,6 @@ async def fetch_pages_with_playwright(
                 response = await page.goto(target_url, wait_until="networkidle", timeout=30000)
                 status = response.status if response is not None else 200
                 html = await page.content()
-                # Check directly so we never continue interacting if an anti-bot gate appears
                 check_for_antibot(status, html)
                 results.append((status, html))
         finally:
@@ -278,13 +386,14 @@ async def scrape_fipi_tasks(
     page_fetcher: PageFetcher | None = None,
 ) -> ScrapeResult:
     """
-    Scrape FIPI Open Bank pages, mirror images locally for 100% offline use,
+    Scrape FIPI Open Bank pages, mirror images and file attachments locally for 100% offline use,
     append line-by-line to a resumable JSONL checkpoint, and politely halt on anti-bot/403/429.
     """
     seen_ids = load_seen_fipi_ids(raw_jsonl_path)
     raw_jsonl_path.parent.mkdir(parents=True, exist_ok=True)
     subject_images_dir = static_dir / "fipi_images" / subject_slug
     subject_images_dir.mkdir(parents=True, exist_ok=True)
+    subject_files_dir = static_dir / "fipi_files" / subject_slug
 
     owns_client = http_client is None
     default_headers = {
@@ -388,6 +497,9 @@ async def scrape_fipi_tasks(
                             halt_reason = f"Image HTTP {img_resp.status_code} for {abs_img_url}"
                             break
                         if img_resp.status_code == 200:
+                            if block.attachment_refs and _is_small_square_icon(img_resp.content):
+                                img_node.decompose()
+                                continue
                             ctype = img_resp.headers.get("content-type", "image/png")
                             filename = _build_local_image_filename(
                                 block.fipi_id, idx, abs_img_url, ctype
@@ -402,6 +514,38 @@ async def scrape_fipi_tasks(
                         checkpoint_fp.flush()
                         break
 
+                    mirrored_attachments: list[TaskAttachmentRecord] = []
+                    if block.attachment_refs:
+                        subject_files_dir.mkdir(parents=True, exist_ok=True)
+                    for att_idx, (raw_href, orig_name) in enumerate(block.attachment_refs, start=1):
+                        if raw_href.startswith("docs/") and is_ege_questions_bank:
+                            abs_att_url = urljoin(site_origin, raw_href)
+                        else:
+                            abs_att_url = urljoin(page_url, raw_href)
+                        att_resp = await client.get(abs_att_url)
+                        if att_resp.status_code in (403, 429):
+                            halted_by_antibot = True
+                            halt_reason = f"Attachment HTTP {att_resp.status_code} for {abs_att_url}"
+                            break
+                        if att_resp.status_code == 200:
+                            local_name = _build_local_attachment_filename(
+                                block.fipi_id, att_idx, abs_att_url
+                            )
+                            dest_file = subject_files_dir / local_name
+                            dest_file.write_bytes(att_resp.content)
+                            public_att_url = f"/static/fipi_files/{subject_slug}/{local_name}"
+                            mirrored_attachments.append(
+                                TaskAttachmentRecord(
+                                    name=orig_name,
+                                    url=public_att_url,
+                                    size_bytes=len(att_resp.content),
+                                )
+                            )
+
+                    if halted_by_antibot:
+                        checkpoint_fp.flush()
+                        break
+
                     condition_html = block.condition_tag.decode_contents().strip()
                     record = ScrapedTaskRecord(
                         fipi_id=block.fipi_id,
@@ -410,6 +554,7 @@ async def scrape_fipi_tasks(
                         topic_title=block.topic_title,
                         condition_text=condition_html,
                         images=rewritten_images,
+                        attachments=mirrored_attachments,
                         answer_unit=block.answer_unit,
                         source_url=page_url,
                     )
