@@ -1,0 +1,245 @@
+name: CI & Deploy to Yandex Cloud
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'specs/**'
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'specs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify (tests, lint, types, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Backend lint, typecheck, and tests
+        working-directory: backend
+        run: |
+          ruff check .
+          mypy app
+          pytest -q
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend typecheck, lint, tests, and build
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run test -- --run
+          npm run build
+
+      - name: Package production release (no DB, no .env)
+        if: github.event_name != 'pull_request'
+        run: |
+          rm -rf /tmp/ege-release
+          mkdir -p /tmp/ege-release/backend /tmp/ege-release/frontend
+          cp -r backend/app /tmp/ege-release/backend/app
+          cp -r backend/static /tmp/ege-release/backend/static
+          cp backend/requirements-prod.txt /tmp/ege-release/backend/requirements-prod.txt
+          cp -r frontend/dist /tmp/ege-release/frontend/dist
+          find /tmp/ege-release -type d -name '__pycache__' -exec rm -rf {} +
+          find /tmp/ege-release -type f \( -name '*.pyc' -o -name '*.pyo' -o -name '.env*' \) -delete
+          tar -czf /tmp/ege-fipi-release.tar.gz -C /tmp/ege-release backend frontend
+          ls -lh /tmp/ege-fipi-release.tar.gz
+
+      - name: Upload release artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ege-fipi-release
+          path: /tmp/ege-fipi-release.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to VM
+    needs: verify
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+
+    steps:
+      - name: Download release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ege-fipi-release
+          path: /tmp
+
+      - name: Validate deploy secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          missing=""
+          [ -z "$DEPLOY_HOST" ] && missing="$missing DEPLOY_HOST"
+          [ -z "$DEPLOY_USER" ] && missing="$missing DEPLOY_USER"
+          [ -z "$DEPLOY_SSH_KEY" ] && missing="$missing DEPLOY_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions secrets:$missing"
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+            chmod 644 ~/.ssh/known_hosts
+          fi
+
+      - name: Upload release archive to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          SSH_OPTS="-i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
+          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=accept-new"
+          else
+            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=yes"
+          fi
+          scp $SSH_OPTS /tmp/ege-fipi-release.tar.gz "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/ege-fipi-release.tar.gz"
+
+      - name: Apply release safely (backup DB, sync code, restart, healthcheck)
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          SSH_OPTS="-i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15"
+          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=accept-new"
+          else
+            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=yes"
+          fi
+
+          ssh $SSH_OPTS "${DEPLOY_USER}@${DEPLOY_HOST}" "RELEASE_SHA='${RELEASE_SHA}' bash -s" <<'REMOTE_EOF'
+          set -euo pipefail
+
+          APP_DIR="/opt/ege-fipi"
+          STAGE_DIR="/tmp/ege-fipi-release-stage"
+          TAR_PATH="/tmp/ege-fipi-release.tar.gz"
+          REQ_FILE="${APP_DIR}/backend/requirements-prod.txt"
+          REQ_HASH_FILE="${APP_DIR}/backend/.requirements-prod.sha256"
+
+          cleanup() {
+            sudo rm -rf "$STAGE_DIR" "$TAR_PATH"
+          }
+          trap cleanup EXIT
+
+          echo "=== [1/6] Ensuring rsync is installed ==="
+          if ! command -v rsync >/dev/null 2>&1; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get update -y
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rsync
+          fi
+
+          echo "=== [2/6] Backing up live SQLite DB ==="
+          if [ -x /usr/local/bin/backup-ege-db.sh ]; then
+            sudo -u ege bash -c 'cd / && /usr/local/bin/backup-ege-db.sh'
+          fi
+
+          echo "=== [3/6] Extracting release to staging dir ==="
+          sudo rm -rf "$STAGE_DIR"
+          sudo mkdir -p "$STAGE_DIR"
+          sudo tar -xzf "$TAR_PATH" -C "$STAGE_DIR"
+
+          echo "=== [4/6] Syncing code & assets (preserving .env and data/app.db) ==="
+          sudo rsync -a --delete "${STAGE_DIR}/backend/app/" "${APP_DIR}/backend/app/"
+          sudo rsync -a "${STAGE_DIR}/backend/static/" "${APP_DIR}/backend/static/"
+          sudo cp "${STAGE_DIR}/backend/requirements-prod.txt" "$REQ_FILE"
+          sudo rsync -a --delete "${STAGE_DIR}/frontend/dist/" "${APP_DIR}/frontend/dist/"
+
+          NEW_HASH="$(sha256sum "$REQ_FILE" | awk '{print $1}')"
+          OLD_HASH=""
+          if [ -f "$REQ_HASH_FILE" ]; then
+            OLD_HASH="$(cat "$REQ_HASH_FILE")"
+          fi
+          if [ "$NEW_HASH" != "$OLD_HASH" ]; then
+            echo "=== Installing updated Python runtime dependencies ==="
+            sudo "${APP_DIR}/backend/.venv/bin/pip" install --no-cache-dir -r "$REQ_FILE"
+            echo "$NEW_HASH" | sudo tee "$REQ_HASH_FILE" >/dev/null
+          else
+            echo "=== Python runtime dependencies unchanged (skipping pip install) ==="
+          fi
+
+          echo "=== [5/6] Hardening ownership & permissions ==="
+          sudo chown -R ege:ege "$APP_DIR"
+          sudo chmod 755 "${APP_DIR}" "${APP_DIR}/backend" "${APP_DIR}/frontend"
+          if [ -f "${APP_DIR}/backend/.env" ]; then
+            sudo chmod 600 "${APP_DIR}/backend/.env"
+          fi
+
+          echo "=== [6/6] Restarting ege-fipi & running healthcheck ==="
+          sudo systemctl restart ege-fipi.service
+          API_CODE="000"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            API_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/v1/subjects || echo 000)"
+            if [ "$API_CODE" = "200" ]; then
+              break
+            fi
+            sleep 2
+          done
+
+          DOCS_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/docs || echo 000)"
+          if [ "$API_CODE" != "200" ] || [ "$DOCS_CODE" != "404" ]; then
+            echo "Healthcheck FAILED: API_CODE=${API_CODE} DOCS_CODE=${DOCS_CODE}"
+            sudo journalctl -u ege-fipi.service -n 40 --no-pager
+            exit 1
+          fi
+
+          echo "DEPLOY_OK sha=${RELEASE_SHA} api=${API_CODE} docs=${DOCS_CODE}"
+          echo "LATEST_BACKUP=$(ls -1t /var/backups/ege-fipi/app-*.db.gz 2>/dev/null | head -n 1 || echo none)"
+          REMOTE_EOF

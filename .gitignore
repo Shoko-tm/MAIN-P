@@ -39,3 +39,6 @@ test-results/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local Cloud.ru CLI state
+.evo/
