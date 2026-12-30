@@ -1,6 +1,8 @@
 from app.models.entities import (
     Attempt,
     AttemptAnswer,
+    LoginEvent,
+    PasswordResetToken,
     Subject,
     Task,
     TaskSolve,
@@ -13,6 +15,8 @@ from app.models.entities import (
 __all__ = [
     "Attempt",
     "AttemptAnswer",
+    "LoginEvent",
+    "PasswordResetToken",
     "Subject",
     "Task",
     "TaskSolve",

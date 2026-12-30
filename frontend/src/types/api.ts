@@ -139,6 +139,7 @@ export interface User {
   email: string;
   username: string;
   role: UserRole;
+  has_google?: boolean;
 }
 
 export interface AuthResponse {
@@ -408,4 +409,69 @@ export interface AdminTaskPayload {
   solution_text?: string | null;
   grading_criteria: GradingCriterion[];
   status?: TaskModerationStatus;
+}
+
+export interface AuthProvidersResponse {
+  google_enabled: boolean;
+  smtp_enabled: boolean;
+}
+
+export interface LoginEventItem {
+  id: number;
+  user_id?: number | null;
+  identifier_tried: string;
+  event_type: string;
+  success: boolean;
+  failure_reason: string | null;
+  ip_address: string;
+  user_agent: string;
+  created_at: string;
+  acknowledged_at: string | null;
+}
+
+export interface SecuritySummaryResponse {
+  unacknowledged_failed_count: number;
+  recent_failed_events: LoginEventItem[];
+  recent_events: LoginEventItem[];
+  google_linked: boolean;
+  locked_until: string | null;
+}
+
+export interface AcknowledgeSecurityResponse {
+  ok: boolean;
+  acknowledged_count: number;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+}
+
+export interface AdminLoginEventsResponse {
+  items: LoginEventItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_failed_24h: number;
+  locked_users_count: number;
+}
+
+export interface AdminSecurityUserItem {
+  id: number;
+  username: string;
+  email: string;
+  role: UserRole;
+  failed_login_count: number;
+  locked_until: string | null;
+  google_linked: boolean;
+  created_at: string;
+}
+
+export interface AdminSecurityUsersResponse {
+  items: AdminSecurityUserItem[];
+  total: number;
+}
+
+export interface AdminResetLinkResponse {
+  reset_url: string;
+  expires_at: string;
 }

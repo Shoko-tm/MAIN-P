@@ -2,8 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckCircle2, Edit3, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
+import { AdminSecurityTab } from '../components/AdminSecurityTab';
 import { MathContent } from '../components/MathContent';
+import { SecurityAlertBanner } from '../components/SecurityPanel';
 import { TaskAttachmentsBar } from '../components/TaskAttachmentsBar';
+import { useSecuritySummary } from '../utils/securityHelpers';
 import { useAuth } from '../context/AuthContext';
 import { useSubjects } from '../context/SubjectsContext';
 import type {
@@ -90,6 +93,14 @@ export function AdminPage() {
 
   const [editor, setEditor] = useState<TaskEditorState | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'tasks' | 'security'>('tasks');
+  const [securityBadge, setSecurityBadge] = useState<number>(0);
+  const { summary: securitySummary, reload: reloadSecurity } = useSecuritySummary(
+    Boolean(user && user.role === 'admin'),
+  );
+  const handleSecurityMetrics = useCallback((failed24h: number, lockedCount: number) => {
+    setSecurityBadge(failed24h + lockedCount);
+  }, []);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const modalTitleId = useId();
 
@@ -260,25 +271,72 @@ export function AdminPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-5 sm:px-6">
+      <SecurityAlertBanner
+        summary={securitySummary}
+        onAcknowledged={() => void reloadSecurity()}
+      />
+
       <div className="page-intro">
         <div>
-          <h1 className="page-heading">Панель модерации заданий ФИПИ</h1>
+          <h1 className="page-heading">
+            {activeTab === 'tasks' ? 'Панель модерации заданий ФИПИ' : 'Безопасность и доступы'}
+          </h1>
           <p className="page-description">
-            Проверка черновиков после парсера и LLM-разметки, редактирование LaTeX и публикация в банк ({total})
+            {activeTab === 'tasks'
+              ? `Проверка черновиков после парсера и LLM-разметки, редактирование LaTeX и публикация в банк (${total})`
+              : 'Журнал попыток входа, управление блокировками и одноразовые ссылки сброса пароля'}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setEditor(createBlankEditorState('math_prof'))}
-          className="ui-button ui-button-primary"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Создать задачу</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-full bg-surface-container p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('tasks')}
+              className={`rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                activeTab === 'tasks'
+                  ? 'bg-ink-primary text-surface-lowest shadow-sm'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              Банк заданий
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('security')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+                activeTab === 'security'
+                  ? 'bg-ink-primary text-surface-lowest shadow-sm'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <span>Безопасность</span>
+              {securityBadge > 0 && (
+                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  {securityBadge}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activeTab === 'tasks' && (
+            <button
+              type="button"
+              onClick={() => setEditor(createBlankEditorState('math_prof'))}
+              className="ui-button ui-button-primary"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Создать задачу</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Filters */}
+      {activeTab === 'security' ? (
+        <AdminSecurityTab onMetricsLoaded={handleSecurityMetrics} />
+      ) : (
+        <>
+          {/* Filters */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-bento border border-outline-variant/60 bg-surface-low p-4 shadow-bento">
         <div className="flex flex-wrap gap-1.5 rounded-full bg-surface-container p-1">
           {[
@@ -414,6 +472,8 @@ export function AdminPage() {
             </article>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Create / Edit Native Dialog with Live <MathContent /> Preview */}

@@ -1,4 +1,8 @@
 import type {
+  AcknowledgeSecurityResponse,
+  AdminLoginEventsResponse,
+  AdminResetLinkResponse,
+  AdminSecurityUsersResponse,
   AdminTaskPayload,
   AttemptDraftPayload,
   AttemptDraftSaveResponse,
@@ -6,12 +10,15 @@ import type {
   AttemptResult,
   AttemptSessionResponse,
   AttemptStartResponse,
+  AuthProvidersResponse,
   AuthResponse,
   CreateVariantRequest,
   CreateVariantResponse,
+  ForgotPasswordResponse,
   GeneratePreviewRequest,
   GeneratePreviewResponse,
   PaginatedTasksResponse,
+  SecuritySummaryResponse,
   StudentStatsResponse,
   SubjectSlug,
   SubjectSpec,
@@ -71,6 +78,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   }
 
   const response = await fetch(path, {
+    credentials: 'same-origin',
     ...init,
     headers,
   });
@@ -284,5 +292,62 @@ export const api = {
   deleteAdminTask: (taskId: number) =>
     requestJson<{ ok?: boolean } | void>(`/api/v1/admin/tasks/${taskId}`, {
       method: 'DELETE',
+    }),
+
+  getAuthProviders: () => requestJson<AuthProvidersResponse>('/api/v1/auth/providers'),
+
+  getSecuritySummary: () => requestJson<SecuritySummaryResponse>('/api/v1/auth/security/summary'),
+
+  acknowledgeSecurityAlerts: () =>
+    requestJson<AcknowledgeSecurityResponse>('/api/v1/auth/security/acknowledge', {
+      method: 'POST',
+    }),
+
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    requestJson<AuthResponse>('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  forgotPassword: (email: string) =>
+    requestJson<ForgotPasswordResponse>('/api/v1/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (payload: { token: string; new_password: string }) =>
+    requestJson<{ ok: boolean }>('/api/v1/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminLoginEvents: (params: {
+    success?: boolean | null;
+    q?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const query = buildQuery({
+      success: params.success === undefined || params.success === null ? undefined : String(params.success),
+      q: params.q?.trim() || undefined,
+      page: params.page ?? 1,
+      page_size: params.page_size ?? 20,
+    });
+    return requestJson<AdminLoginEventsResponse>(`/api/v1/admin/security/login-events${query}`);
+  },
+
+  getAdminSecurityUsers: (q?: string) => {
+    const query = buildQuery({ q: q?.trim() || undefined });
+    return requestJson<AdminSecurityUsersResponse>(`/api/v1/admin/security/users${query}`);
+  },
+
+  unlockAdminUser: (userId: number) =>
+    requestJson<{ ok: boolean }>(`/api/v1/admin/security/users/${userId}/unlock`, {
+      method: 'POST',
+    }),
+
+  createAdminResetLink: (userId: number) =>
+    requestJson<AdminResetLinkResponse>(`/api/v1/admin/security/users/${userId}/reset-link`, {
+      method: 'POST',
     }),
 };

@@ -17,8 +17,10 @@ import { useVariantCart } from '../context/VariantCartContext';
 import type { AttemptHistoryItem, StudentStatsResponse, SubjectSlug, User } from '../types/api';
 import { AccountHistory } from './AccountHistory';
 import { ScoreGoal } from './ScoreGoal';
+import { AccountSecurityCard, SecurityAlertBanner } from './SecurityPanel';
 import { SubjectSwitcher } from './SubjectSwitcher';
 import { VariantCode } from './VariantCode';
+import { useSecuritySummary } from '../utils/securityHelpers';
 
 interface Props {
   user: User;
@@ -28,8 +30,21 @@ interface Props {
 export function StudyDashboard({ user, home = false }: Props) {
   const { activeSubject, setActiveSubject } = useVariantCart();
   const { subjects } = useSubjects();
+  const { summary: securitySummary, reload: reloadSecurity } = useSecuritySummary(!home);
   return (
     <div className="study" data-subject={activeSubject}>
+      {!home && (
+        <SecurityAlertBanner
+          summary={securitySummary}
+          onAcknowledged={() => void reloadSecurity()}
+          onOpenPasswordChange={() => {
+            const section = document.getElementById('account-security');
+            section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const input = document.getElementById('sec-current-password');
+            if (input instanceof HTMLInputElement) input.focus();
+          }}
+        />
+      )}
       <header className="study-head">
         <div>
           <h1>{home ? `Здравствуйте, ${user.username}!` : `Личный кабинет — ${user.username}`}</h1>
@@ -38,6 +53,9 @@ export function StudyDashboard({ user, home = false }: Props) {
         <SubjectSwitcher subjects={subjects} value={activeSubject} onChange={setActiveSubject} />
       </header>
       <SubjectPlan key={`${user.id}-${activeSubject}`} subject={activeSubject} home={home} user={user} />
+      {!home && (
+        <AccountSecurityCard summary={securitySummary} onReloadSummary={reloadSecurity} />
+      )}
     </div>
   );
 }

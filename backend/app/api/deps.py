@@ -22,7 +22,17 @@ def _resolve_user_from_token(token: str, db: Session) -> User | None:
         user_id = int(raw_sub)
     except (TypeError, ValueError):
         return None
-    return db.scalar(select(User).where(User.id == user_id))
+    user = db.scalar(select(User).where(User.id == user_id))
+    if user is None:
+        return None
+    raw_tv = payload.get("tv", 1)
+    try:
+        token_version = int(raw_tv)
+    except (TypeError, ValueError):
+        return None
+    if token_version != int(user.token_version):
+        return None
+    return user
 
 
 def get_optional_user(
@@ -33,9 +43,7 @@ def get_optional_user(
     if auth_header and auth_header.lower().startswith("bearer "):
         bearer_token = auth_header[7:].strip()
         if bearer_token:
-            user = _resolve_user_from_token(bearer_token, db)
-            if user is not None:
-                return user
+            return _resolve_user_from_token(bearer_token, db)
 
     cookie_token = request.cookies.get(COOKIE_NAME)
     if cookie_token:

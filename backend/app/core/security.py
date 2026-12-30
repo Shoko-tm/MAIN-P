@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -27,10 +29,39 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+def hash_opaque_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def sign_oauth_state(state: str, secret: str) -> str:
+    sig = hmac.new(
+        secret.encode("utf-8"),
+        state.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{state}.{sig}"
+
+
+def verify_oauth_state(signed_cookie: str, expected_state: str, secret: str) -> bool:
+    if not signed_cookie or not expected_state or "." not in signed_cookie:
+        return False
+    cookie_state, cookie_sig = signed_cookie.rsplit(".", 1)
+    if not hmac.compare_digest(cookie_state, expected_state):
+        return False
+    expected_sig = hmac.new(
+        secret.encode("utf-8"),
+        cookie_state.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(cookie_sig, expected_sig)
+
+
 def create_access_token(
     subject: str | int,
     role: str,
     expires_delta: timedelta | None = None,
+    *,
+    token_version: int = 1,
 ) -> str:
     expire = datetime.now(UTC) + (
         expires_delta
@@ -40,6 +71,7 @@ def create_access_token(
     payload: dict[str, Any] = {
         "sub": str(subject),
         "role": role,
+        "tv": int(token_version),
         "exp": expire,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=ALGORITHM)

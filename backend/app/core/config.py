@@ -35,6 +35,23 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Account security / lockout / password reset (Spec 16)
+    login_max_attempts: int = 5
+    login_lockout_minutes: int = 15
+    password_reset_ttl_minutes: int = 30
+    public_base_url: str = "http://localhost:5173"
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_use_tls: bool = True
+
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -44,6 +61,14 @@ class Settings(BaseSettings):
         if not self.admin_init_password or self.admin_init_password == "replace-with-admin-password":
             return "admin123"
         return self.admin_init_password
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host.strip() and self.smtp_from_email.strip())
+
+    @property
+    def google_oauth_enabled(self) -> bool:
+        return bool(self.google_client_id.strip() and self.google_client_secret.strip())
 
 
 def validate_production_settings(cfg: Settings) -> None:

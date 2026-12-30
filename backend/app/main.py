@@ -15,6 +15,7 @@ from starlette.types import Scope
 
 from app import models as _models  # noqa: F401
 from app.api.admin import router as admin_router
+from app.api.admin_security import router as admin_security_router
 from app.api.auth import router as auth_router
 from app.api.subjects import router as subjects_router
 from app.api.tasks import router as tasks_router
@@ -68,6 +69,32 @@ def _ensure_sqlite_schema_upgrades(target_engine: Engine | None = None) -> None:
         }
         if attempt_cols and "access_token" not in attempt_cols:
             conn.execute(text("ALTER TABLE attempts ADD COLUMN access_token VARCHAR(64)"))
+
+        user_cols = {
+            str(row[1])
+            for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()
+        }
+        if user_cols:
+            if "failed_login_count" not in user_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0"
+                    )
+                )
+            if "locked_until" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN locked_until DATETIME"))
+            if "token_version" not in user_cols:
+                conn.execute(
+                    text("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1")
+                )
+            if "google_sub" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(128)"))
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub_unique "
+                    "ON users(google_sub) WHERE google_sub IS NOT NULL"
+                )
+            )
 
 
 def create_app(
@@ -125,6 +152,7 @@ def create_app(
     api_v1.include_router(subjects_router)
     api_v1.include_router(auth_router)
     api_v1.include_router(admin_router)
+    api_v1.include_router(admin_security_router)
     api_v1.include_router(tasks_router)
     api_v1.include_router(variants_router)
     fastapi_app.include_router(api_v1)

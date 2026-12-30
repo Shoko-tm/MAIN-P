@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, getStoredToken, setStoredToken } from '../api/client';
-import type { User } from '../types/api';
+import type { AuthResponse, User } from '../types/api';
 
 interface AuthContextValue {
   user: User | null;
@@ -11,17 +11,29 @@ interface AuthContextValue {
   register: (email: string, username: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  setSession: (auth: AuthResponse) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function hasGoogleAuthCallbackParam(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('auth') === 'google';
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [loading, setLoading] = useState<boolean>(
+    () => Boolean(getStoredToken()) || hasGoogleAuthCallbackParam(),
+  );
 
   const refreshMe = useCallback(async () => {
     const token = getStoredToken();
-    if (!token) {
+    const shouldCheckCookie = hasGoogleAuthCallbackParam();
+    if (!token && !shouldCheckCookie) {
       setUser(null);
       setLoading(false);
       return;
@@ -30,7 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await api.getMe();
       setUser(me);
     } catch {
-      setStoredToken(null);
+      if (token) {
+        setStoredToken(null);
+      }
       setUser(null);
     } finally {
       setLoading(false);
@@ -41,19 +55,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshMe();
   }, [refreshMe]);
 
-  const login = useCallback(async (loginValue: string, password: string) => {
-    const res = await api.login({ login: loginValue, password });
-    setStoredToken(res.access_token);
-    setUser(res.user);
-    return res.user;
+  const setSession = useCallback((auth: AuthResponse) => {
+    setStoredToken(auth.access_token);
+    setUser(auth.user);
   }, []);
 
-  const register = useCallback(async (email: string, username: string, password: string) => {
-    const res = await api.register({ email, username, password });
-    setStoredToken(res.access_token);
-    setUser(res.user);
-    return res.user;
-  }, []);
+  const login = useCallback(
+    async (loginValue: string, password: string) => {
+      const res = await api.login({ login: loginValue, password });
+      setSession(res);
+      return res.user;
+    },
+    [setSession],
+  );
+
+  const register = useCallback(
+    async (email: string, username: string, password: string) => {
+      const res = await api.register({ email, username, password });
+      setSession(res);
+      return res.user;
+    },
+    [setSession],
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -67,8 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, login, register, logout, refreshMe }),
-    [user, loading, login, register, logout, refreshMe],
+    () => ({ user, loading, login, register, logout, refreshMe, setSession }),
+    [user, loading, login, register, logout, refreshMe, setSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

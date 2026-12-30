@@ -5,7 +5,7 @@ import { SubjectsProvider } from './context/SubjectsContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { VariantCartProvider } from './context/VariantCartContext';
 import { AdminPage } from './pages/AdminPage';
-import { LoginPage, RegisterPage } from './pages/AuthPages';
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/AuthPages';
 import { BankPage } from './pages/BankPage';
 import { BuilderPage } from './pages/BuilderPage';
 import { ExamPage } from './pages/ExamPage';
@@ -29,6 +29,8 @@ export function AppShell() {
                   <Route path="/v/:code" element={<ExamPage />} />
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="/profile" element={<ProfilePage />} />
                   <Route path="/progress" element={<ProgressPage />} />
                   <Route path="/admin" element={<AdminPage />} />

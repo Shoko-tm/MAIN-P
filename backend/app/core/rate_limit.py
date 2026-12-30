@@ -95,7 +95,12 @@ def is_trusted_https(
 def classify_rate_limit_tier(method: str, path: str) -> str:
     upper_method = method.upper()
     if upper_method == "POST":
-        if path in ("/api/v1/auth/login", "/api/v1/auth/register"):
+        if path in (
+            "/api/v1/auth/login",
+            "/api/v1/auth/register",
+            "/api/v1/auth/forgot-password",
+            "/api/v1/auth/reset-password",
+        ):
             return "auth"
         if _WRITE_HEAVY_PATH_RE.match(path):
             return "write_heavy"
